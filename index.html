@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shipping Decision Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --ground:#EBEEF1; --surface:#FFFFFF; --ink:#15212B; --muted:#5E7080;
+  --line:#D5DDE2; --line2:#E7ECEF;
+  --usps:#16487E; --usps-bg:#E8EFF7;
+  --orange:#E8742C; --orange-bg:#FBEEE1;
+  --win:#1B7F4B; --win-bg:#E1F1E8;
+  --warn:#B5710A; --warn-bg:#F8EDD8;
+  --keep:#8A97A0; --keep-bg:#EFF2F4;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--ground);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;line-height:1.5;padding:0 0 80px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+.num,.mono{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}
+h1,h2,.disp{font-family:'Space Grotesk',sans-serif;letter-spacing:-.01em}
+
+/* Masthead */
+header{border-bottom:2px solid var(--ink);background:var(--surface)}
+.mast{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:22px 0 18px;flex-wrap:wrap}
+.brand{font-family:'Space Grotesk';font-weight:700;font-size:21px;letter-spacing:-.02em}
+.brand .dot{color:var(--orange)}
+.brandsub{font-weight:500;font-size:14px;color:var(--muted);font-family:'IBM Plex Sans'}
+.tagline{color:var(--muted);font-size:13px;max-width:520px}
+.tagline .mono{color:var(--ink);font-weight:500}
+
+/* Stage */
+.stage{margin-top:34px;background:var(--surface);border:1px solid var(--line);border-radius:2px}
+.stage-h{display:flex;align-items:center;gap:14px;padding:16px 22px;border-bottom:1px solid var(--line2)}
+.stage-n{font-family:'Space Grotesk';font-weight:700;font-size:13px;color:var(--surface);background:var(--usps);width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:2px;flex:0 0 auto}
+.stage-t{font-family:'Space Grotesk';font-weight:600;font-size:17px}
+.stage-sub{color:var(--muted);font-size:12.5px;margin-left:auto;text-align:right}
+.stage-body{padding:22px}
+.muted-stage{opacity:.45;pointer-events:none}
+
+/* Buttons */
+button{font-family:'IBM Plex Sans';cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:#fff;font-size:13.5px;font-weight:500;padding:9px 16px;border-radius:2px;transition:.12s}
+button:hover{transform:translateY(-1px)}
+button.ghost{background:var(--surface);color:var(--ink)}
+button.ghost:hover{background:var(--ground)}
+button.accent{background:var(--orange);border-color:var(--orange)}
+button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+/* Import */
+.drop{border:1.5px dashed var(--line);border-radius:2px;padding:26px;text-align:center;background:var(--ground);transition:.15s;cursor:pointer}
+.drop:hover,.drop.over{border-color:var(--usps);background:var(--usps-bg)}
+.drop p{color:var(--muted);font-size:13px;margin-top:6px}
+.cols{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.col-chip{font-family:'IBM Plex Mono';font-size:11.5px;background:var(--ground);border:1px solid var(--line);padding:3px 9px;border-radius:2px;color:var(--muted)}
+.col-chip b{color:var(--ink);font-weight:600}
+.status{margin-top:16px;font-size:13px;padding:11px 14px;border-radius:2px;display:none}
+.status.ok{display:block;background:var(--win-bg);border-left:3px solid var(--win);color:#14502f}
+.status.err{display:block;background:#fbe7e7;border-left:3px solid #b53a3a;color:#7a2020}
+
+/* Filter bar */
+.filter{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;padding:16px 22px;background:var(--usps-bg);border-bottom:1px solid var(--line2)}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+input[type=date],input[type=text],input[type=password],input.rate{font-family:'IBM Plex Mono';font-size:13px;border:1px solid var(--line);border-radius:2px;padding:7px 9px;background:#fff;color:var(--ink)}
+input[type=date]{min-width:150px}
+.presets{display:flex;gap:6px;flex-wrap:wrap}
+.preset{font-size:12px;padding:6px 11px;background:#fff;color:var(--usps);border:1px solid var(--line)}
+.preset:hover{background:var(--usps);color:#fff}
+.preset.on{background:var(--usps);color:#fff}
+
+/* KPI cards */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line2);border:1px solid var(--line2);margin-bottom:24px}
+.kpi{background:var(--surface);padding:16px 18px}
+.kpi .v{font-family:'Space Grotesk';font-weight:700;font-size:26px;letter-spacing:-.02em}
+.kpi .l{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-top:2px}
+.kpi .s{font-family:'IBM Plex Mono';font-size:12px;color:var(--muted);margin-top:3px}
+
+/* Tables */
+.tbl-title{font-family:'Space Grotesk';font-weight:600;font-size:14px;margin:22px 0 9px;display:flex;align-items:baseline;gap:10px}
+.tbl-title span{font-size:12px;color:var(--muted);font-weight:400;font-family:'IBM Plex Sans'}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:right;padding:8px 12px;border-bottom:1px solid var(--line2)}
+th:first-child,td:first-child{text-align:left}
+thead th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;border-bottom:1.5px solid var(--line);background:var(--ground)}
+tbody td:not(:first-child){font-family:'IBM Plex Mono';font-variant-numeric:tabular-nums}
+tbody tr:hover{background:var(--usps-bg)}
+tr.total td{font-weight:700;border-top:1.5px solid var(--ink);border-bottom:none;background:var(--ground)}
+.bar-cell{position:relative}
+.bar{position:absolute;left:0;top:0;bottom:0;background:var(--usps-bg);z-index:0}
+.bar-cell span{position:relative;z-index:1}
+
+/* Qualify */
+.q-setup{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px}
+.grid-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:2px}
+table.rategrid{font-size:12.5px;min-width:680px}
+table.rategrid th,table.rategrid td{padding:6px 8px;text-align:center;border:1px solid var(--line2)}
+table.rategrid thead th{background:var(--ink);color:#fff;border-color:#2c3d49}
+table.rategrid tbody th{background:var(--ground);text-align:left;white-space:nowrap;font-size:12px}
+input.rate{width:62px;text-align:right;padding:5px 6px;border-color:var(--line)}
+input.rate:focus{outline:2px solid var(--usps);border-color:var(--usps)}
+.hint{font-size:12px;color:var(--muted);margin:8px 0 0}
+
+/* Decision matrix */
+.matrix-wrap{margin-top:26px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:10px 0 14px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+table.matrix{font-size:12px;min-width:680px}
+table.matrix th,table.matrix td{text-align:center;border:1px solid var(--line2);padding:0}
+table.matrix thead th{background:var(--ink);color:#fff;padding:7px 6px}
+table.matrix tbody th{background:var(--ground);text-align:left;padding:7px 9px;white-space:nowrap;font-size:11.5px}
+.cell{padding:7px 4px;font-family:'IBM Plex Mono';font-size:11.5px;line-height:1.25;cursor:default}
+.cell .d{font-weight:600}
+.cell .sub{font-size:10px;opacity:.8}
+.cell.switch{background:var(--win-bg);color:var(--win)}
+.cell.marg{background:var(--warn-bg);color:var(--warn)}
+.cell.keep{background:var(--keep-bg);color:var(--keep)}
+.cell.none{background:#fff;color:#c4ccd1}
+
+.headline{background:var(--ink);color:#fff;border-radius:2px;padding:20px 22px;margin-top:8px;display:flex;flex-wrap:wrap;gap:24px;align-items:center}
+.headline .big{font-family:'Space Grotesk';font-weight:700;font-size:30px;letter-spacing:-.02em;color:#7fe3a8}
+.headline .big.neg{color:#ffb4a0}
+.headline .txt{font-size:13.5px;max-width:560px;color:#cdd7dd}
+.headline .txt b{color:#fff}
+
+/* AI */
+.ai-box{margin-top:14px;border:1px solid var(--line);border-radius:2px;padding:18px;background:var(--ground)}
+.ai-out{margin-top:14px;font-size:13.5px;line-height:1.6;white-space:pre-wrap;display:none;background:#fff;border:1px solid var(--line2);border-radius:2px;padding:16px}
+.ai-out.show{display:block}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:7px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.foot{margin-top:40px;text-align:center;font-size:12px;color:var(--muted)}
+#printhead{display:none}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff;padding:0;color:#000}
+  header,#s1,.filter,.foot,button,input,.drop,.status,.stage-sub,.stage-n,.q-setup,.noprint,.ai-box .hint,#s3 .hint{display:none!important}
+  #printhead{display:block;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:14px}
+  #printhead .pt{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:20px}
+  #printhead .pd{font-size:12px;color:#444;margin-top:2px}
+  .stage{border:0;margin:0 0 18px;break-inside:avoid}
+  .stage-h{border:0;padding:0 0 8px}
+  .stage-body{padding:0}
+  .muted-stage{display:none!important}
+  .ai-out{display:block!important;border:1px solid #ccc}
+  .ai-box{border:0;background:none;padding:0;margin-top:10px}
+  tbody tr:hover{background:none}
+}
+@media (max-width:640px){
+  .stage-sub{display:none}
+  .headline .big{font-size:24px}
+  .kpi .v{font-size:21px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap mast">
+    <div>
+      <div class="brand">Modonix<span class="dot">.</span> <span class="brandsub">Shipping Decision Console</span></div>
+    </div>
+    <div class="tagline">Import your outbound history, read the KPIs by date window, then drop in a carrier's rate card to see <span class="mono">exactly which zones and weights to move</span>.</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div id="printhead"></div>
+
+  <!-- STAGE 01 -->
+  <section class="stage" id="s1">
+    <div class="stage-h">
+      <div class="stage-n">01</div>
+      <div class="stage-t">Load your shipping data</div>
+      <div class="stage-sub">Accepts the template <em>or</em> a raw ShipWorks export</div>
+    </div>
+    <div class="stage-body">
+      <div class="drop" id="drop" onclick="document.getElementById('file').click()">
+        <strong>Drop your file here</strong> or click to browse
+        <p>.xlsx, .xls or .csv &nbsp;·&nbsp; everything runs in your browser, nothing is uploaded</p>
+      </div>
+      <input type="file" id="file" accept=".xlsx,.xls,.csv" style="display:none">
+      <div class="cols">
+        <span class="col-chip"><b>Ship Date</b></span>
+        <span class="col-chip"><b>Delivery Date</b></span>
+        <span class="col-chip"><b>Carrier</b></span>
+        <span class="col-chip"><b>Weight (lb)</b></span>
+        <span class="col-chip"><b>Origin ZIP</b></span>
+        <span class="col-chip"><b>Destination ZIP</b></span>
+        <span class="col-chip"><b>Shipping Cost</b></span>
+      </div>
+      <div class="hint">Those seven are all that matter. Order numbers, tracking, city/state, and box dimensions are ignored, so leave them in or strip them out, your call.</div>
+      <div class="status" id="status"></div>
+    </div>
+  </section>
+
+  <!-- STAGE 02 -->
+  <section class="stage muted-stage" id="s2">
+    <div class="stage-h">
+      <div class="stage-n">02</div>
+      <div class="stage-t">KPI dashboard</div>
+      <div class="stage-sub">Set the window; every table follows</div>
+    </div>
+    <div class="filter" id="filter">
+      <div class="field"><label>From</label><input type="date" id="from"></div>
+      <div class="field"><label>To</label><input type="date" id="to"></div>
+      <div class="field"><label>Quick range</label>
+        <div class="presets" id="presets">
+          <button class="preset on" data-r="all">All</button>
+          <button class="preset" data-r="lastmonth">Last month</button>
+          <button class="preset" data-r="30">30 d</button>
+          <button class="preset" data-r="90">90 d</button>
+          <button class="preset" data-r="365">12 mo</button>
+          <button class="preset" data-r="ytd">YTD</button>
+        </div>
+      </div>
+      <div class="field" style="margin-left:auto"><label>&nbsp;</label>
+        <button class="accent" onclick="exportPDF()">Export PDF</button>
+      </div>
+    </div>
+    <div class="stage-body" id="dash"></div>
+  </section>
+
+  <!-- STAGE 03 -->
+  <section class="stage muted-stage" id="s3">
+    <div class="stage-h">
+      <div class="stage-n">03</div>
+      <div class="stage-t">AI read</div>
+      <div class="stage-sub">Where to focus, based on the window you're viewing</div>
+    </div>
+    <div class="stage-body">
+      <p class="hint" style="margin:0 0 14px">Reads the dashboard above for your current date window and gives you a plain-language take: what stands out, where the money and risk are, and where to focus next. This is separate from the carrier switch analysis. Works inside Claude as-is; on your own hosted copy, paste an Anthropic API key.</p>
+      <div class="btn-row">
+        <input type="password" id="apikey2" placeholder="Anthropic API key (optional)" style="min-width:280px;flex:1">
+        <button class="accent" onclick="runDashboardAI()" id="aiBtn2">Read my dashboard</button>
+      </div>
+      <div class="ai-out" id="aiOut2"></div>
+    </div>
+  </section>
+
+  <!-- STAGE 04 -->
+  <section class="stage muted-stage" id="s4">
+    <div class="stage-h">
+      <div class="stage-n">04</div>
+      <div class="stage-t">Qualify a carrier</div>
+      <div class="stage-sub">Enter their rate card · compare against your USPS lanes</div>
+    </div>
+    <div class="stage-body">
+      <div class="q-setup">
+        <div class="field"><label>Carrier name</label><input type="text" id="qname" value="FedEx" style="min-width:160px"></div>
+        <div class="field"><label>Baseline pool</label>
+          <div class="presets">
+            <button class="preset on" id="poolUSPS" onclick="setPool('USPS')">Current USPS only</button>
+            <button class="preset" id="poolAll" onclick="setPool('ALL')">All current shipments</button>
+          </div>
+        </div>
+      </div>
+      <p class="hint" style="margin-bottom:10px">Type the quoted price into each zone &times; weight cell. Leave a cell blank where they don't quote you. Rows are your weight bands; columns are distance zones from your origin.</p>
+      <div class="grid-scroll noprint">
+        <table class="rategrid" id="rategrid"></table>
+      </div>
+      <div class="btn-row" style="margin-top:16px">
+        <button class="accent" onclick="runQualify()">Analyze the switch</button>
+        <button class="ghost" onclick="clearGrid()">Clear grid</button>
+      </div>
+
+      <div class="matrix-wrap" id="qresult" style="display:none">
+        <div class="headline" id="headline"></div>
+        <div class="legend">
+          <span><i style="background:var(--win-bg);border:1px solid var(--win)"></i>Switch — they win</span>
+          <span><i style="background:var(--warn-bg);border:1px solid var(--warn)"></i>Marginal — within $0.25</span>
+          <span><i style="background:var(--keep-bg);border:1px solid var(--keep)"></i>Keep USPS — you win</span>
+          <span><i style="background:#fff;border:1px solid var(--line)"></i>No rate / no volume</span>
+        </div>
+        <div class="grid-scroll">
+          <table class="matrix" id="matrix"></table>
+        </div>
+
+        <div class="ai-box">
+          <div class="stage-t" style="font-size:14px;margin-bottom:4px">AI read on the result</div>
+          <p class="hint" style="margin-bottom:12px">Turns the numbers above into a plain recommendation. Works inside Claude as-is; to run it on your own hosted copy, paste an Anthropic API key.</p>
+          <div class="btn-row">
+            <input type="password" id="apikey" placeholder="Anthropic API key (optional)" style="min-width:280px;flex:1">
+            <button onclick="runAI()" id="aiBtn">Get recommendation</button>
+          </div>
+          <div class="ai-out" id="aiOut"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot">Built for Modonix · all calculation is local to your browser</div>
+</div>
+
+<script>
+/* ---------- embedded ZIP3 centroids ---------- */
+const ZIP3={"005":[40.922,-72.637],"010":[42.27,-72.59],"011":[42.13,-72.574],"012":[42.335,-73.225],"013":[42.588,-72.606],"014":[42.498,-71.71],"015":[42.252,-71.898],"016":[42.297,-71.852],"017":[42.405,-71.475],"018":[42.552,-71.27],"019":[42.615,-70.896],"020":[42.116,-71.025],"021":[42.336,-71.06],"022":[42.35,-71.022],"023":[42.004,-70.851],"024":[42.366,-71.245],"025":[41.595,-70.517],"026":[41.787,-70.133],"027":[41.753,-71.072],"028":[41.662,-71.533],"029":[41.823,-71.434],"030":[42.907,-71.493],"031":[42.965,-71.527],"032":[43.533,-71.641],"033":[43.247,-71.565],"034":[42.908,-72.188],"035":[44.522,-71.482],"036":[43.167,-72.302],"037":[43.694,-72.121],"038":[43.359,-71.073],"039":[43.229,-70.707],"040":[43.839,-70.539],"041":[43.936,-70.347],"042":[44.329,-70.375],"043":[44.313,-69.758],"044":[45.158,-68.755],"045":[43.942,-69.569],"046":[44.681,-68.041],"047":[46.577,-68.479],"048":[44.133,-69.105],"049":[44.775,-69.629],"050":[43.833,-72.408],"051":[43.265,-72.645],"052":[43.039,-73.146],"053":[42.952,-72.756],"054":[44.596,-73.029],"055":[42.647,-71.184],"056":[44.315,-72.603],"057":[43.626,-73.026],"058":[44.67,-72.126],"059":[44.751,-71.702],"060":[41.853,-72.793],"061":[41.781,-72.705],"062":[41.832,-72.085],"063":[41.5,-72.041],"064":[41.415,-72.814],"065":[41.352,-72.925],"066":[41.233,-73.238],"067":[41.601,-73.136],"068":[41.215,-73.413],"069":[41.184,-73.457],"070":[40.759,-74.229],"071":[40.768,-74.217],"072":[40.666,-74.235],"073":[40.728,-74.067],"074":[41.042,-74.294],"075":[40.958,-74.224],"076":[40.936,-74.023],"077":[40.322,-74.127],"078":[40.94,-74.758],"079":[40.746,-74.529],"080":[39.816,-74.976],"081":[39.885,-75.04],"082":[39.264,-74.71],"083":[39.43,-75.028],"084":[39.448,-74.617],"085":[40.282,-74.653],"086":[40.238,-74.705],"087":[39.966,-74.174],"088":[40.536,-74.62],"089":[40.452,-74.431],"100":[40.769,-73.977],"101":[40.769,-73.977],"102":[40.763,-73.986],"103":[40.584,-74.148],"104":[40.847,-73.876],"105":[41.187,-73.769],"106":[41.076,-73.754],"107":[40.968,-73.838],"108":[40.948,-73.794],"109":[41.274,-74.182],"110":[40.744,-73.628],"111":[40.732,-73.909],"112":[40.653,-73.952],"113":[40.736,-73.838],"114":[40.685,-73.808],"115":[40.704,-73.625],"116":[40.604,-73.837],"117":[40.812,-73.142],"118":[40.772,-73.505],"119":[40.922,-72.637],"120":[42.676,-73.948],"121":[42.69,-73.928],"122":[42.632,-73.927],"123":[42.821,-73.976],"124":[42.072,-74.217],"125":[41.767,-73.867],"126":[41.727,-73.811],"127":[41.69,-74.758],"128":[43.52,-73.715],"129":[44.547,-73.941],"130":[42.99,-76.184],"131":[43.055,-76.251],"132":[43.043,-76.164],"133":[43.164,-75.232],"134":[43.115,-75.278],"135":[43.132,-75.305],"136":[44.266,-75.535],"137":[42.26,-75.524],"138":[42.325,-75.542],"139":[42.132,-75.882],"140":[42.805,-78.622],"141":[42.824,-78.716],"142":[42.86,-78.843],"143":[43.144,-78.97],"144":[42.978,-77.622],"145":[42.951,-77.489],"146":[43.217,-77.645],"147":[42.215,-78.882],"148":[42.313,-77.109],"149":[42.109,-76.796],"150":[40.427,-80.083],"151":[40.418,-80.034],"152":[40.423,-80.03],"153":[40.034,-80.137],"154":[39.967,-79.728],"155":[39.98,-78.891],"156":[40.354,-79.519],"157":[40.755,-78.999],"158":[41.258,-78.693],"159":[40.362,-78.841],"160":[40.943,-79.865],"161":[41.147,-80.333],"162":[40.994,-79.416],"163":[41.557,-79.552],"164":[41.91,-80.055],"165":[42.149,-80.073],"166":[40.496,-78.343],"167":[41.81,-78.515],"168":[40.945,-78.036],"169":[41.82,-77.245],"170":[40.395,-77.035],"171":[40.283,-76.858],"172":[40.012,-77.781],"173":[39.907,-76.866],"174":[39.965,-76.65],"175":[40.054,-76.244],"176":[40.044,-76.323],"177":[41.295,-77.089],"178":[40.898,-76.784],"179":[40.708,-76.284],"180":[40.636,-75.454],"181":[40.619,-75.523],"182":[40.936,-75.941],"183":[41.099,-75.242],"184":[41.537,-75.4],"185":[41.405,-75.664],"186":[41.29,-76.031],"187":[41.256,-75.887],"188":[41.815,-76.101],"189":[40.331,-75.15],"190":[40.018,-75.225],"191":[39.997,-75.137],"192":[40.002,-75.118],"193":[39.948,-75.718],"194":[40.164,-75.459],"195":[40.415,-75.89],"196":[40.354,-75.943],"197":[39.61,-75.627],"198":[39.642,-75.591],"199":[38.866,-75.429],"200":[38.9,-77.018],"201":[38.925,-77.588],"202":[38.894,-77.018],"203":[38.887,-77.014],"204":[38.895,-77.021],"205":[38.91,-77.007],"206":[38.4,-76.725],"207":[38.897,-76.825],"208":[39.124,-77.175],"209":[39.073,-77.094],"210":[39.355,-76.587],"211":[39.373,-76.649],"212":[39.307,-76.61],"214":[38.995,-76.549],"215":[39.584,-78.951],"216":[38.86,-76.029],"217":[39.496,-77.493],"218":[38.27,-75.617],"219":[39.542,-75.955],"220":[38.83,-77.294],"221":[38.806,-77.287],"222":[38.875,-77.1],"223":[38.798,-77.102],"224":[38.127,-77.087],"225":[38.032,-76.983],"226":[39.04,-78.225],"227":[38.48,-78.067],"228":[38.558,-78.815],"229":[38.045,-78.578],"230":[37.576,-77.112],"231":[37.541,-77.04],"232":[37.536,-77.487],"233":[37.367,-75.952],"234":[37.232,-76.011],"235":[36.907,-76.25],"236":[37.105,-76.434],"237":[36.844,-76.351],"238":[36.965,-77.437],"239":[37.025,-78.423],"240":[37.199,-80.052],"241":[37.085,-80.136],"242":[36.862,-82.457],"243":[36.837,-81.14],"244":[38.074,-79.362],"245":[37.142,-79.139],"246":[37.205,-81.804],"247":[37.433,-81.219],"248":[37.456,-81.614],"249":[37.866,-80.432],"250":[38.204,-81.481],"251":[38.22,-81.486],"252":[38.639,-81.555],"253":[38.322,-81.579],"254":[39.393,-78.053],"255":[38.288,-82.166],"256":[37.791,-82.053],"257":[38.406,-82.3],"258":[37.795,-81.234],"259":[37.796,-81.035],"260":[40.188,-80.618],"261":[39.238,-81.278],"262":[38.769,-80.039],"263":[39.2,-80.533],"264":[39.258,-80.426],"265":[39.553,-80.094],"266":[38.509,-80.806],"267":[39.329,-78.976],"268":[38.98,-78.975],"270":[36.241,-80.394],"271":[36.045,-80.234],"272":[35.89,-79.685],"273":[35.95,-79.648],"274":[36.083,-79.934],"275":[35.885,-78.566],"276":[35.808,-78.631],"277":[36.022,-78.879],"278":[35.913,-77.443],"279":[36.124,-76.208],"280":[35.365,-81.024],"281":[35.299,-80.773],"282":[35.242,-80.816],"283":[34.992,-78.993],"284":[34.308,-78.186],"285":[35.021,-77.123],"286":[36.064,-81.371],"287":[35.436,-82.694],"288":[35.603,-82.555],"289":[35.094,-83.916],"290":[33.966,-80.819],"291":[33.899,-80.893],"292":[34.015,-80.988],"293":[34.866,-81.908],"294":[32.966,-80.09],"295":[34.063,-79.408],"296":[34.69,-82.567],"297":[34.872,-80.953],"298":[33.517,-81.734],"299":[32.532,-80.899],"300":[33.869,-84.183],"301":[34.021,-84.865],"302":[33.329,-84.475],"303":[33.824,-84.406],"304":[32.413,-82.118],"305":[34.519,-83.725],"306":[33.89,-83.271],"307":[34.742,-85.079],"308":[33.338,-82.346],"309":[33.411,-82.082],"310":[32.587,-83.447],"311":[33.823,-84.392],"312":[32.816,-83.673],"313":[31.908,-81.411],"314":[32.008,-81.096],"315":[31.343,-82.137],"316":[30.98,-83.191],"317":[31.425,-84.126],"318":[32.534,-84.709],"319":[32.489,-84.922],"320":[30.163,-82.138],"321":[29.278,-81.45],"322":[30.303,-81.648],"323":[30.329,-84.269],"324":[30.496,-85.569],"325":[30.598,-87.058],"326":[29.61,-82.47],"327":[28.757,-81.279],"328":[28.513,-81.291],"329":[28.046,-80.622],"330":[25.778,-80.462],"331":[25.706,-80.325],"332":[25.558,-80.458],"333":[26.13,-80.286],"334":[26.591,-80.304],"335":[28.099,-82.304],"336":[27.932,-82.46],"337":[27.871,-82.731],"338":[27.888,-81.66],"339":[26.703,-81.913],"341":[26.17,-81.601],"342":[27.314,-82.411],"344":[29.02,-82.292],"346":[28.299,-82.584],"347":[28.487,-81.577],"349":[27.306,-80.412],"350":[33.568,-86.72],"351":[33.496,-86.635],"352":[33.522,-86.877],"354":[33.14,-87.719],"355":[33.966,-87.638],"356":[34.693,-87.313],"357":[34.743,-86.351],"358":[34.724,-86.566],"359":[34.293,-85.949],"360":[32.155,-86.153],"361":[32.292,-86.236],"362":[33.593,-85.701],"363":[31.275,-85.552],"364":[31.431,-87.084],"365":[30.906,-87.934],"366":[30.67,-88.158],"367":[32.3,-87.381],"368":[32.558,-85.328],"369":[32.137,-88.213],"370":[36.12,-86.856],"371":[36.053,-86.732],"372":[36.167,-86.795],"373":[35.276,-85.344],"374":[35.079,-85.258],"375":[35.155,-90.015],"376":[36.375,-82.346],"377":[36.157,-83.878],"378":[36.092,-83.783],"379":[35.97,-83.964],"380":[35.492,-89.493],"381":[35.164,-89.955],"382":[35.798,-89.106],"383":[35.61,-88.565],"384":[35.298,-87.296],"385":[36.181,-85.414],"386":[34.579,-89.821],"387":[33.539,-90.806],"388":[34.298,-88.664],"389":[33.782,-89.937],"390":[32.446,-90.163],"391":[32.37,-90.244],"392":[32.31,-90.274],"393":[32.375,-88.82],"394":[31.339,-89.313],"395":[30.463,-89.014],"396":[31.351,-90.533],"397":[33.547,-88.826],"398":[31.307,-84.64],"399":[33.891,-84.075],"400":[38.123,-85.332],"401":[37.857,-86.146],"402":[38.2,-85.684],"403":[38.061,-84.176],"404":[37.517,-84.397],"405":[38.028,-84.482],"406":[38.233,-84.874],"407":[36.988,-84.081],"408":[36.898,-83.292],"409":[36.928,-83.724],"410":[38.773,-84.396],"411":[38.389,-82.989],"412":[37.863,-82.74],"413":[37.568,-83.506],"414":[37.821,-83.128],"415":[37.459,-82.368],"416":[37.501,-82.738],"417":[37.245,-83.222],"418":[37.222,-82.857],"420":[36.913,-88.575],"421":[36.88,-86.058],"422":[36.993,-86.927],"423":[37.498,-87.026],"424":[37.508,-87.676],"425":[37.138,-84.699],"426":[36.809,-84.741],"427":[37.308,-85.728],"430":[40.156,-82.909],"431":[39.708,-82.883],"432":[39.976,-82.981],"433":[40.536,-83.337],"434":[41.456,-83.304],"435":[41.458,-84.145],"436":[41.672,-83.518],"437":[39.849,-81.685],"438":[40.27,-81.845],"439":[40.227,-80.866],"440":[41.558,-81.374],"441":[41.524,-81.658],"442":[41.114,-81.583],"443":[41.085,-81.528],"444":[41.103,-80.755],"445":[41.07,-80.695],"446":[40.665,-81.472],"447":[40.816,-81.381],"448":[41.031,-82.766],"449":[40.766,-82.524],"450":[39.397,-84.497],"451":[39.109,-83.914],"452":[39.166,-84.495],"453":[39.996,-84.273],"454":[39.746,-84.215],"455":[39.925,-83.825],"456":[38.938,-82.814],"457":[39.344,-81.765],"458":[40.823,-84.188],"459":[39.167,-84.538],"460":[40.156,-86.043],"461":[39.654,-86.164],"462":[39.797,-86.14],"463":[41.429,-87.15],"464":[41.56,-87.341],"465":[41.446,-86.055],"466":[41.657,-86.276],"467":[41.174,-85.201],"468":[41.087,-85.095],"469":[40.727,-86.093],"470":[39.153,-85.074],"471":[38.375,-85.969],"472":[39.057,-85.738],"473":[40.053,-85.213],"474":[39.05,-86.65],"475":[38.41,-87.008],"476":[38.152,-87.456],"477":[37.997,-87.568],"478":[39.463,-87.323],"479":[40.401,-87.05],"480":[42.676,-82.932],"481":[42.22,-83.498],"482":[42.266,-83.165],"483":[42.638,-83.318],"484":[43.243,-83.296],"485":[43.01,-83.703],"486":[43.816,-84.278],"487":[43.899,-83.582],"488":[43.022,-84.681],"489":[42.677,-84.521],"490":[42.219,-85.58],"491":[41.898,-86.478],"492":[42.037,-84.33],"493":[43.216,-85.537],"494":[43.244,-86.129],"495":[42.982,-85.604],"496":[44.551,-85.627],"497":[45.6,-84.551],"498":[46.07,-87.204],"499":[46.734,-88.829],"500":[41.701,-93.78],"501":[41.598,-93.448],"502":[41.674,-93.562],"503":[41.649,-93.599],"504":[43.169,-93.344],"505":[42.746,-94.447],"506":[42.632,-92.457],"507":[42.47,-92.297],"508":[40.964,-94.555],"509":[41.65,-93.587],"510":[42.601,-95.937],"511":[42.477,-96.354],"512":[43.253,-96.029],"513":[43.265,-95.165],"514":[42.096,-95.063],"515":[41.453,-95.555],"516":[40.722,-95.323],"520":[42.488,-90.967],"521":[43.152,-91.729],"522":[41.893,-91.732],"523":[41.905,-91.715],"524":[42.055,-91.648],"525":[40.969,-92.432],"526":[40.869,-91.463],"527":[41.666,-90.757],"528":[41.564,-90.596],"530":[43.449,-88.223],"531":[42.74,-88.216],"532":[43.042,-87.907],"534":[42.732,-87.774],"535":[42.946,-89.612],"537":[43.071,-89.406],"538":[42.838,-90.779],"539":[43.612,-89.493],"540":[45.065,-92.485],"541":[44.863,-88.245],"542":[44.55,-87.553],"543":[44.486,-87.997],"544":[44.87,-89.794],"545":[45.916,-89.883],"546":[43.851,-90.897],"547":[44.834,-91.606],"548":[46.03,-91.649],"549":[44.216,-88.824],"550":[45.057,-93.017],"551":[44.967,-93.103],"553":[44.984,-93.871],"554":[44.989,-93.356],"555":[44.976,-93.698],"556":[47.511,-91.033],"557":[47.176,-92.783],"558":[47.023,-92.191],"559":[43.898,-92.295],"560":[43.989,-93.96],"561":[43.911,-95.676],"562":[45.034,-95.646],"563":[45.742,-94.657],"564":[46.571,-94.496],"565":[46.847,-96.116],"566":[47.866,-94.539],"567":[48.391,-96.357],"569":[39.229,-79.1],"570":[43.467,-97.01],"571":[43.618,-96.76],"572":[45.01,-97.122],"573":[43.801,-98.393],"574":[45.357,-98.727],"575":[43.744,-100.388],"576":[45.474,-101.362],"577":[44.118,-103.12],"580":[46.664,-97.293],"581":[46.908,-97.111],"582":[48.205,-97.648],"583":[48.341,-99.236],"584":[46.927,-99.014],"585":[46.81,-100.891],"586":[46.792,-102.909],"587":[48.332,-101.572],"588":[48.232,-103.431],"590":[45.857,-108.63],"591":[45.918,-108.306],"592":[48.305,-105.301],"593":[46.284,-105.498],"594":[47.749,-111.204],"595":[48.418,-109.445],"596":[46.639,-111.949],"597":[45.663,-112.131],"598":[47.032,-114.255],"599":[48.285,-114.48],"600":[42.198,-87.977],"601":[41.941,-88.2],"602":[42.01,-87.693],"603":[41.835,-87.729],"604":[41.618,-87.897],"605":[41.747,-88.277],"606":[41.836,-87.697],"607":[41.917,-87.748],"608":[41.812,-87.687],"609":[40.84,-87.933],"610":[42.197,-89.516],"611":[42.303,-89.102],"612":[41.493,-90.36],"613":[41.331,-89.226],"614":[40.853,-90.408],"615":[40.673,-89.711],"616":[40.727,-89.634],"617":[40.503,-88.927],"618":[40.103,-88.12],"619":[39.682,-88.218],"620":[39.045,-90.009],"622":[38.441,-89.785],"623":[40.042,-91.03],"624":[39.044,-88.206],"625":[39.711,-89.212],"626":[39.819,-89.986],"627":[39.763,-89.611],"628":[38.316,-88.662],"629":[37.546,-88.993],"630":[38.443,-90.661],"631":[38.642,-90.291],"633":[38.949,-91.012],"634":[39.97,-91.8],"635":[40.193,-92.627],"636":[37.643,-90.65],"637":[37.318,-89.773],"638":[36.506,-89.783],"639":[36.877,-90.523],"640":[39.086,-94.222],"641":[39.097,-94.503],"644":[40.11,-94.7],"645":[39.737,-94.827],"646":[39.853,-93.546],"647":[38.074,-94.203],"648":[36.978,-94.335],"649":[39.035,-94.357],"650":[38.462,-92.268],"651":[38.529,-92.246],"652":[39.176,-92.363],"653":[38.758,-93.261],"654":[37.664,-91.836],"655":[37.624,-91.876],"656":[37.068,-93.124],"657":[37.057,-93.004],"658":[37.209,-93.309],"660":[38.917,-95.103],"661":[39.101,-94.711],"662":[38.942,-94.754],"664":[39.386,-96.068],"665":[39.341,-96.125],"666":[39.041,-95.747],"667":[37.602,-95.11],"668":[38.353,-96.389],"669":[39.77,-97.676],"670":[37.561,-97.595],"671":[37.558,-97.685],"672":[37.68,-97.365],"673":[37.18,-95.788],"674":[38.931,-97.739],"675":[38.236,-98.817],"676":[39.327,-99.383],"677":[39.339,-101.076],"678":[37.798,-100.647],"679":[37.13,-101.371],"680":[41.462,-96.426],"681":[41.259,-96.086],"683":[40.473,-96.832],"684":[40.547,-96.623],"685":[40.831,-96.69],"686":[41.479,-97.51],"687":[42.406,-97.77],"688":[41.161,-98.959],"689":[40.349,-98.808],"690":[40.35,-100.885],"691":[41.288,-101.611],"692":[42.568,-100.761],"693":[42.169,-103.096],"700":[29.817,-90.139],"701":[29.995,-89.956],"703":[29.668,-90.778],"704":[30.573,-90.197],"705":[30.231,-92.124],"706":[30.4,-93.185],"707":[30.509,-91.199],"708":[30.476,-91.101],"710":[32.463,-93.473],"711":[32.559,-93.743],"712":[32.552,-92.011],"713":[31.301,-92.026],"714":[31.532,-92.851],"716":[33.69,-91.728],"717":[33.504,-92.823],"718":[33.689,-93.802],"719":[34.38,-93.523],"720":[34.958,-91.98],"721":[34.903,-92.093],"722":[34.761,-92.346],"723":[35.122,-90.532],"724":[36.039,-90.746],"725":[36.0,-91.79],"726":[36.151,-92.844],"727":[36.164,-94.166],"728":[35.283,-93.36],"729":[35.305,-94.202],"730":[35.291,-97.749],"731":[35.507,-97.467],"733":[30.326,-97.771],"734":[33.857,-97.181],"735":[34.524,-98.709],"736":[35.494,-99.281],"737":[36.378,-98.102],"738":[36.496,-99.539],"739":[36.767,-101.47],"740":[36.268,-96.188],"741":[36.133,-95.969],"743":[36.55,-94.977],"744":[35.628,-95.421],"745":[34.684,-95.679],"746":[36.704,-97.155],"747":[33.995,-95.571],"748":[35.178,-96.689],"749":[35.19,-94.72],"750":[33.025,-96.744],"751":[32.567,-96.461],"752":[32.786,-96.764],"753":[32.768,-96.778],"754":[33.348,-95.814],"755":[33.278,-94.387],"756":[32.459,-94.645],"757":[32.25,-95.329],"758":[31.496,-95.666],"759":[31.31,-94.375],"760":[32.683,-97.387],"761":[32.788,-97.298],"762":[33.397,-97.27],"763":[33.817,-98.761],"764":[32.525,-98.459],"765":[31.08,-97.511],"766":[31.735,-97.045],"767":[31.551,-97.181],"768":[31.309,-99.322],"769":[31.407,-100.603],"770":[29.791,-95.397],"772":[29.818,-95.424],"773":[30.296,-95.355],"774":[29.463,-95.91],"775":[29.584,-95.104],"776":[30.125,-94.154],"777":[30.036,-94.159],"778":[30.669,-96.342],"779":[28.895,-96.924],"780":[28.911,-98.877],"781":[29.19,-97.987],"782":[29.41,-98.477],"783":[27.747,-97.859],"784":[27.767,-97.481],"785":[26.288,-98.046],"786":[30.257,-97.892],"787":[30.318,-97.757],"788":[29.277,-100.092],"789":[29.904,-96.819],"790":[35.351,-101.527],"791":[35.306,-101.878],"792":[34.252,-100.601],"793":[33.516,-102.207],"794":[33.58,-101.876],"795":[32.644,-100.209],"796":[32.38,-99.806],"797":[31.702,-102.478],"798":[30.784,-104.685],"799":[31.732,-106.338],"800":[39.793,-104.877],"801":[39.545,-104.723],"802":[39.742,-104.832],"803":[40.078,-105.356],"804":[39.814,-105.924],"805":[40.421,-105.204],"806":[40.307,-104.579],"807":[40.463,-103.103],"808":[39.077,-103.879],"809":[38.836,-104.683],"810":[37.894,-103.885],"811":[37.441,-106.213],"812":[38.516,-106.155],"813":[37.444,-108.427],"814":[38.473,-108.015],"815":[39.058,-108.63],"816":[39.702,-107.384],"820":[41.362,-105.037],"821":[44.796,-110.614],"822":[42.355,-104.566],"823":[41.628,-107.125],"824":[44.399,-108.388],"825":[43.164,-108.869],"826":[42.982,-106.549],"827":[44.344,-104.893],"828":[44.706,-106.812],"829":[41.757,-109.78],"830":[43.619,-110.702],"831":[42.544,-110.705],"832":[42.899,-112.362],"833":[42.812,-114.265],"834":[44.001,-112.08],"835":[46.162,-116.243],"836":[43.889,-116.299],"837":[43.505,-116.232],"838":[47.711,-116.529],"840":[40.626,-111.398],"841":[40.703,-111.888],"842":[41.25,-111.982],"843":[41.7,-112.077],"844":[41.238,-111.965],"845":[38.761,-110.33],"846":[39.546,-111.9],"847":[37.813,-112.623],"850":[33.31,-112.151],"851":[33.062,-111.522],"852":[33.275,-111.794],"853":[33.29,-112.756],"855":[33.31,-110.301],"856":[31.84,-110.464],"857":[32.154,-111.202],"859":[34.516,-109.939],"860":[35.671,-111.317],"863":[34.692,-112.23],"864":[35.217,-114.092],"865":[35.271,-109.537],"870":[35.235,-106.829],"871":[35.076,-106.626],"872":[35.044,-106.673],"873":[35.487,-108.366],"874":[36.724,-108.138],"875":[36.109,-105.877],"877":[35.994,-104.827],"878":[33.982,-107.756],"879":[32.917,-107.152],"880":[32.427,-107.513],"881":[34.197,-103.508],"882":[32.733,-103.921],"883":[33.317,-105.705],"884":[35.675,-103.809],"885":[31.695,-106.3],"889":[36.125,-114.896],"890":[36.504,-115.326],"891":[36.065,-115.123],"893":[39.357,-115.194],"894":[39.715,-119.104],"895":[39.856,-119.704],"897":[39.182,-119.768],"898":[40.946,-115.625],"900":[33.812,-118.29],"901":[33.83,-118.289],"902":[33.828,-118.271],"903":[33.787,-118.299],"904":[33.787,-118.299],"905":[33.796,-118.299],"906":[33.795,-118.065],"907":[33.789,-118.145],"908":[33.789,-118.209],"910":[33.787,-118.299],"911":[33.798,-118.294],"912":[33.787,-118.299],"913":[33.839,-118.376],"914":[33.787,-118.299],"915":[33.787,-118.299],"916":[33.787,-118.299],"917":[34.039,-117.622],"918":[33.787,-118.299],"919":[32.9,-116.905],"920":[33.007,-116.934],"921":[32.89,-116.993],"922":[33.628,-115.941],"923":[34.67,-116.299],"924":[34.635,-116.206],"925":[33.725,-116.189],"926":[33.62,-117.749],"927":[33.655,-117.786],"928":[33.659,-117.545],"930":[34.189,-119.136],"931":[34.355,-119.825],"932":[35.891,-119.075],"933":[35.317,-118.924],"934":[35.218,-120.519],"935":[35.219,-118.144],"936":[36.843,-119.728],"937":[36.746,-119.611],"938":[36.746,-119.64],"939":[36.448,-121.487],"940":[37.39,-122.189],"941":[37.776,-122.605],"942":[38.377,-121.446],"943":[37.256,-121.875],"944":[37.465,-122.323],"945":[37.93,-122.052],"946":[37.753,-122.123],"947":[37.858,-122.245],"948":[37.861,-122.135],"949":[38.12,-122.716],"950":[37.079,-121.778],"951":[37.223,-121.731],"952":[38.069,-120.984],"953":[37.637,-120.689],"954":[38.852,-123.06],"955":[40.74,-123.879],"956":[38.634,-121.276],"957":[38.819,-121.033],"958":[38.51,-121.442],"959":[39.49,-121.519],"960":[40.871,-122.268],"961":[39.892,-120.326],"967":[20.857,-157.235],"968":[24.494,-166.923],"970":[45.453,-122.277],"971":[45.53,-123.499],"972":[45.531,-122.567],"973":[44.756,-123.146],"974":[43.552,-123.441],"975":[42.385,-123.09],"976":[42.536,-121.223],"977":[43.805,-120.517],"978":[45.169,-118.607],"979":[43.832,-117.632],"980":[47.551,-122.018],"981":[47.473,-121.912],"982":[48.342,-122.253],"983":[47.452,-122.691],"984":[47.158,-122.334],"985":[46.929,-123.213],"986":[45.932,-122.494],"988":[47.877,-119.902],"989":[46.668,-120.571],"990":[47.624,-117.451],"991":[47.8,-117.982],"992":[47.664,-117.421],"993":[46.382,-118.943],"994":[46.222,-117.174],"995":[60.34,-154.702],"996":[60.269,-157.188],"997":[65.326,-153.159],"998":[58.082,-134.611],"999":[55.489,-132.103]};
+
+const XLSX_TPL_B64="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";
+
+/* ---------- model constants ---------- */
+const BANDS=[
+  {k:'Up to 1oz',lo:0,hi:0.0625},
+  {k:'1-4oz',lo:0.0625,hi:0.25},
+  {k:'4-8oz',lo:0.25,hi:0.5},
+  {k:'8oz-1lb',lo:0.5,hi:1},
+  {k:'1-2.5lb',lo:1,hi:2.5},
+  {k:'2.5-5lb',lo:2.5,hi:5},
+  {k:'5-10lb',lo:5,hi:10},
+  {k:'Over 10lb',lo:10,hi:1e9}
+];
+const ZONES=[1,2,3,4,5,6,7,8];
+
+let DATA=[];        // parsed shipments
+let POOL='USPS';    // qualify baseline
+
+/* ---------- helpers ---------- */
+function zip3(v){ if(v==null)return null; let s=String(v).split('-')[0].split('.')[0].replace(/\D/g,''); if(!s)return null; s=s.padStart(5,'0'); return s.slice(0,3); }
+function hav(a,b){const R=3958.8,r=Math.PI/180;const dLa=(b[0]-a[0])*r,dLo=(b[1]-a[1])*r;const x=Math.sin(dLa/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
+function zoneOf(o3,d3){const o=ZIP3[o3],d=ZIP3[d3];if(!o||!d)return null;const mi=hav(o,d);if(mi<=50)return 1;if(mi<=150)return 2;if(mi<=300)return 3;if(mi<=600)return 4;if(mi<=1000)return 5;if(mi<=1400)return 6;if(mi<=1800)return 7;return 8;}
+function bandOf(w){if(w==null||isNaN(w))return null;for(const b of BANDS){if(w>b.lo&&w<=b.hi)return b.k;}return w<=0?BANDS[0].k:null;}
+function normCarrier(c){const s=String(c||'').toLowerCase();if(s.includes('usps')||s.includes('postal'))return'USPS';if(s.includes('fedex')||s.includes('fed ex')||s.includes('federal'))return'FedEx';if(s.startsWith('ups')||s.includes(' ups'))return'UPS';return'Other';}
+function parseDate(v){
+  if(v==null||v==='')return null;
+  if(v instanceof Date)return isNaN(v)?null:v;
+  if(typeof v==='number'){ // excel serial
+    const d=new Date(Date.UTC(1899,11,30)+v*864e5); return isNaN(d)?null:d;
+  }
+  const s=String(v).trim(); if(!s)return null;
+  let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if(m)return new Date(+m[1],+m[2]-1,+m[3]);
+  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if(m){let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[1]-1,+m[2]);}
+  const d=new Date(s); return isNaN(d)?null:d;
+}
+function bizDays(a,b){let d=new Date(a.getFullYear(),a.getMonth(),a.getDate()),end=new Date(b.getFullYear(),b.getMonth(),b.getDate()),n=0;while(d<end){const w=d.getDay();if(w!==0&&w!==6)n++;d.setDate(d.getDate()+1);}return n;}
+function calDays(a,b){return Math.round((new Date(b.getFullYear(),b.getMonth(),b.getDate())-new Date(a.getFullYear(),a.getMonth(),a.getDate()))/864e5);}
+const money=n=>'$'+(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money0=n=>'$'+Math.round(n||0).toLocaleString('en-US');
+const intf=n=>(n||0).toLocaleString('en-US');
+const fix2=n=>(n==null||isNaN(n))?'—':n.toFixed(2);
+
+/* ---------- header mapping ---------- */
+const HEADERMAP={
+  'shipdate':'ship','shippingdate':'ship','shipdt':'ship',
+  'deliverydate':'del','deliverdate':'del','delivereddate':'del',
+  'carrier':'carrier','shipmenttype':'carrier','shiptype':'carrier',
+  'weight':'weight','weightlb':'weight','weightlbs':'weight','weightpounds':'weight',
+  'originzip':'origin','originzipcode':'origin','fromzip':'origin','shipfromzip':'origin',
+  'destinationzip':'dest','destzip':'dest','destinationzipcode':'dest','tozip':'dest','shiptozip':'dest',
+  'shippingcost':'cost','cost':'cost','shipcost':'cost','postage':'cost','rate':'cost'
+};
+const norm=h=>String(h||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+
+/* ---------- template ---------- */
+function downloadTemplate(fmt){
+  const headers=['Ship Date','Delivery Date','Carrier','Weight (lb)','Origin ZIP','Destination ZIP','Shipping Cost'];
+  const example=['2025-01-15','2025-01-20','USPS','0.75','32934','90210','5.62'];
+  if(fmt==='csv'){
+    const csv=headers.join(',')+'\n'+example.join(',')+'\n';
+    dl(new Blob([csv],{type:'text/csv'}),'shipping_template.csv');
+    return;
+  }
+  const bin=atob(XLSX_TPL_B64);
+  const bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  dl(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'shipping_template.xlsx');
+}
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(a.href);}
+
+/* ---------- direct PDF export (no library, no print dialog) ---------- */
+function pdfAsc(s){return String(s).replace(/[—–]/g,'-').replace(/[·•]/g,'|').replace(/≈/g,'~').replace(/[^\x20-\x7E]/g,'');}
+function pdfEsc(s){return pdfAsc(s).replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');}
+function pdfCol(cells,widths,aligns){return cells.map((c,i)=>aligns[i]==='r'?String(c).padStart(widths[i]):String(c).padEnd(widths[i])).join(' ');}
+function buildPDF(blocks){
+  const PW=612,PH=792,L=54,top=748,bottom=54,fmap={H:'F1',B:'F2',C:'F3'};
+  let pages=[],cur='',y=top;
+  const flush=()=>{pages.push(cur);cur='';y=top;};
+  for(const b of blocks){
+    if(b.gap!=null){y-=b.gap;if(y<bottom)flush();continue;}
+    const lh=b.size+4;
+    if(y-lh<bottom)flush();
+    const c=b.color||[0,0,0];
+    cur+=`BT ${c[0]} ${c[1]} ${c[2]} rg /${fmap[b.font]} ${b.size} Tf ${L} ${y.toFixed(1)} Td (${pdfEsc(b.text)}) Tj ET\n`;
+    y-=lh;
+  }
+  pages.push(cur); if(!pages.length)pages=[''];
+  const contentNums=[],pageNums=[];let n=5;
+  for(let i=0;i<pages.length;i++){contentNums.push(++n);pageNums.push(++n);}
+  let pdf='%PDF-1.4\n',off={};
+  const add=(num,body)=>{off[num]=pdf.length;pdf+=`${num} 0 obj\n${body}\nendobj\n`;};
+  add(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  add(2,`<< /Type /Pages /Kids [${pageNums.map(p=>p+' 0 R').join(' ')}] /Count ${pages.length} >>`);
+  add(3,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  add(4,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+  add(5,'<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>');
+  for(let i=0;i<pages.length;i++){
+    const s=pages[i];
+    add(contentNums[i],`<< /Length ${s.length} >>\nstream\n${s}endstream`);
+    add(pageNums[i],`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${contentNums[i]} 0 R >>`);
+  }
+  const xref=pdf.length,count=n+1;
+  pdf+=`xref\n0 ${count}\n0000000000 65535 f \n`;
+  for(let i=1;i<count;i++)pdf+=String(off[i]||0).padStart(10,'0')+' 00000 n \n';
+  pdf+=`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const bytes=new Uint8Array(pdf.length);
+  for(let i=0;i<pdf.length;i++)bytes[i]=pdf.charCodeAt(i)&0xff;
+  return bytes;
+}
+function exportPDF(){
+  if(!lastDash){alert('Load your data first, then export.');return;}
+  const d=lastDash,rows=d.rows,B=[];
+  const MBLUE=[0.086,0.282,0.494],MORANGE=[0.910,0.455,0.173];
+  const P=(font,size,text,color)=>B.push({font,size,text,color});
+  const G=g=>B.push({gap:g});
+
+  P('B',16,'MODONIX',MBLUE);
+  P('B',18,'Shipping KPI Report');
+  P('H',10,`Window ${d.from} to ${d.to}    generated ${new Date().toISOString().slice(0,10)}`);
+  P('H',9,'Prepared by Modonix',MBLUE);
+  G(12);
+  P('B',12,'Key metrics',MBLUE);G(4);
+  P('C',10,pdfCol(['Shipments',intf(d.tot)],[20,14],['l','r']));
+  P('C',10,pdfCol(['Total spend',money0(d.spend)+' ('+money(d.spend/d.tot)+' avg)'],[20,28],['l','l']));
+  P('C',10,pdfCol(['Avg business days',fix2(d.onBiz)+' ('+fix2(d.onCal)+' calendar)'],[20,28],['l','l']));
+  P('C',10,pdfCol(['No delivery scan',intf(d.noScan)+' ('+(d.noScan/d.tot*100).toFixed(1)+'%)'],[20,28],['l','l']));
+  G(14);
+
+  P('B',12,'By carrier',MBLUE);G(4);
+  const cw=[9,10,7,10,6,6,11],ca=['l','r','r','r','r','r','r'];
+  P('C',9,pdfCol(['Carrier','Shipments','% Vol','Avg Cost','Cal','Biz','Spend'],cw,ca));
+  P('C',9,'-'.repeat(cw.reduce((a,b)=>a+b,0)+6));
+  for(const c of ['USPS','FedEx','UPS','Other']){
+    const g=rows.filter(r=>r.carrier===c);if(!g.length)continue;const dv=g.filter(r=>r.delivered);
+    P('C',9,pdfCol([c,intf(g.length),(g.length/d.tot*100).toFixed(1)+'%',money(avg(g,r=>r.cost)),fix2(avg(dv,r=>r.cal)),fix2(avg(dv,r=>r.biz)),money0(g.reduce((a,r)=>a+r.cost,0))],cw,ca));
+  }
+  const dA=rows.filter(r=>r.delivered);
+  P('C',9,pdfCol(['TOTAL',intf(d.tot),'100%','',fix2(avg(dA,r=>r.cal)),fix2(avg(dA,r=>r.biz)),money0(d.spend)],cw,ca));
+  G(14);
+
+  const scope=bdCarrier==='ALL'?rows:rows.filter(r=>r.carrier===bdCarrier);
+  const label=bdCarrier==='ALL'?'All carriers':bdCarrier;
+  P('B',12,label+' by weight band',MBLUE);G(4);
+  const bw=[12,10,10,6,11],bal=['l','r','r','r','r'];
+  P('C',9,pdfCol(['Weight band','Shipments','Avg Cost','Biz','Spend'],bw,bal));
+  P('C',9,'-'.repeat(bw.reduce((a,b)=>a+b,0)+4));
+  for(const b of BANDS){const g=scope.filter(r=>r.band===b.k);if(!g.length)continue;const dv=g.filter(r=>r.delivered);
+    P('C',9,pdfCol([b.k,intf(g.length),money(avg(g,r=>r.cost)),fix2(avg(dv,r=>r.biz)),money0(g.reduce((a,r)=>a+r.cost,0))],bw,bal));}
+  G(14);
+
+  P('B',12,label+' by zone',MBLUE);G(4);
+  const zw=[8,10,10,6,6,11],zal=['l','r','r','r','r','r'];
+  P('C',9,pdfCol(['Zone','Shipments','Avg Cost','Cal','Biz','Spend'],zw,zal));
+  P('C',9,'-'.repeat(zw.reduce((a,b)=>a+b,0)+5));
+  for(const z of ZONES){const g=scope.filter(r=>r.zone===z);if(!g.length)continue;const dv=g.filter(r=>r.delivered);
+    P('C',9,pdfCol(['Zone '+z,intf(g.length),money(avg(g,r=>r.cost)),fix2(avg(dv,r=>r.cal)),fix2(avg(dv,r=>r.biz)),money0(g.reduce((a,r)=>a+r.cost,0))],zw,zal));}
+
+  if(lastQ&&lastQ.switchShip){
+    G(14);
+    P('B',12,'Carrier qualification: '+pdfAsc(lastQ.name),MBLUE);G(4);
+    P('C',9,`Estimated savings if you move the winning lanes: ${money0(lastQ.totalSave)} over this window`);
+    P('C',9,`Shipments affected: ${intf(lastQ.switchShip)}`);
+  }
+
+  G(18);
+  P('H',8,'Prepared by Modonix',MBLUE);
+  dl(new Blob([buildPDF(B)],{type:'application/pdf'}),'shipping_kpi_report.pdf');
+}
+
+/* ---------- import ---------- */
+const drop=document.getElementById('drop'),fileIn=document.getElementById('file'),statusEl=document.getElementById('status');
+['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>{if(ev.dataTransfer.files[0])handleFile(ev.dataTransfer.files[0])});
+fileIn.addEventListener('change',ev=>{if(ev.target.files[0])handleFile(ev.target.files[0])});
+
+function setStatus(msg,cls){statusEl.className='status '+cls;statusEl.innerHTML=msg;}
+function parseCSV(text){
+  const rows=[];let i=0,field='',row=[],inQ=false;
+  while(i<text.length){
+    const c=text[i];
+    if(inQ){
+      if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else inQ=false;}
+      else field+=c;
+    }else{
+      if(c==='"')inQ=true;
+      else if(c===','){row.push(field);field='';}
+      else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(field);field='';if(row.length>1||row[0]!=='')rows.push(row);row=[];}
+      else field+=c;
+    }
+    i++;
+  }
+  if(field!==''||row.length){row.push(field);rows.push(row);}
+  return rows;
+}
+function handleFile(file){
+  const name=(file.name||'').toLowerCase();
+  const rd=new FileReader();
+  if(name.endsWith('.csv')){
+    rd.onload=e=>{try{ingest(parseCSV(e.target.result));}catch(err){setStatus('Could not read that CSV. '+err.message,'err');}};
+    rd.readAsText(file);
+    return;
+  }
+  rd.onload=e=>{
+    if(typeof XLSX==='undefined'){setStatus('The spreadsheet reader did not load (usually a network or ad-blocker block). Save your file as <b>CSV</b> and drop it in, that always works.','err');return;}
+    try{
+      const wb=XLSX.read(e.target.result,{type:'array',cellDates:true});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      ingest(XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}));
+    }catch(err){setStatus('Could not read that file. '+err.message,'err');}
+  };
+  rd.readAsArrayBuffer(file);
+}
+
+function ingest(rows){
+  if(!rows.length){setStatus('That file looks empty.','err');return;}
+  const hdr=rows[0].map(norm);
+  const idx={};
+  hdr.forEach((h,i)=>{const key=HEADERMAP[h];if(key&&!(key in idx))idx[key]=i;});
+  const need=['ship','carrier','weight','dest','cost'];
+  const missing=need.filter(k=>!(k in idx));
+  if(missing.length){
+    const label={ship:'Ship Date',carrier:'Carrier',weight:'Weight',dest:'Destination ZIP',cost:'Shipping Cost'};
+    setStatus('Missing required column(s): <b>'+missing.map(m=>label[m]).join(', ')+'</b>. Use the template headers or your ShipWorks export.','err');
+    return;
+  }
+  const out=[];let skipped=0,zoneMiss=0;
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i];if(!r||r.every(c=>c===''))continue;
+    const ship=parseDate(r[idx.ship]);
+    const w=parseFloat(r[idx.weight]);
+    const cost=parseFloat(r[idx.cost])||0;
+    const dest3=zip3(r[idx.dest]);
+    const orig3='origin'in idx?zip3(r[idx.origin]):'329';
+    if(!ship||dest3==null){skipped++;continue;}
+    const del=parseDate('del'in idx?r[idx.del]:null);
+    const delivered = del && del.getFullYear()>=2000 && del>=ship;
+    const zone=zoneOf(orig3,dest3); if(zone==null)zoneMiss++;
+    out.push({
+      ship,del:delivered?del:null,delivered:!!delivered,
+      carrier:normCarrier(r[idx.carrier]),weight:isNaN(w)?null:w,cost,
+      zone,band:bandOf(w),
+      cal:delivered?calDays(ship,del):null,
+      biz:delivered?bizDays(ship,del):null
+    });
+  }
+  if(!out.length){setStatus('No usable rows found. Check the date and ZIP columns.','err');return;}
+  DATA=out;
+  const span=dateSpan(out);
+  setStatus(`Loaded <b>${intf(out.length)}</b> shipments · ${span.from} to ${span.to}`
+    +(skipped?` · ${intf(skipped)} skipped (no date/ZIP)`:'')
+    +(zoneMiss?` · ${intf(zoneMiss)} without a zone match`:''),'ok');
+  initDashboard(span);
+  buildGrid();
+  document.getElementById('s2').classList.remove('muted-stage');
+  document.getElementById('s3').classList.remove('muted-stage');
+  document.getElementById('s4').classList.remove('muted-stage');
+  document.getElementById('s2').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function dateSpan(rows){
+  let mn=rows[0].ship,mx=rows[0].ship;
+  for(const r of rows){if(r.ship<mn)mn=r.ship;if(r.ship>mx)mx=r.ship;}
+  return {min:mn,max:mx,from:fmtD(mn),to:fmtD(mx)};
+}
+const fmtD=d=>d.toISOString().slice(0,10);
+
+/* ---------- dashboard ---------- */
+function initDashboard(span){
+  document.getElementById('from').value=fmtD(span.min);
+  document.getElementById('to').value=fmtD(span.max);
+  document.getElementById('from').min=fmtD(span.min);document.getElementById('from').max=fmtD(span.max);
+  document.getElementById('to').min=fmtD(span.min);document.getElementById('to').max=fmtD(span.max);
+  document.getElementById('from').onchange=()=>{clearPreset();renderDash();};
+  document.getElementById('to').onchange=()=>{clearPreset();renderDash();};
+  document.querySelectorAll('#presets .preset').forEach(b=>b.onclick=()=>applyPreset(b));
+  renderDash();
+}
+function clearPreset(){document.querySelectorAll('#presets .preset').forEach(b=>b.classList.remove('on'));}
+function applyPreset(btn){
+  document.querySelectorAll('#presets .preset').forEach(b=>b.classList.remove('on'));btn.classList.add('on');
+  const span=dateSpan(DATA),r=btn.dataset.r;let from=span.min,to=span.max;
+  const now=span.max;
+  if(r==='30'||r==='90'||r==='365'){from=new Date(now);from.setDate(from.getDate()-(+r));}
+  else if(r==='ytd'){from=new Date(now.getFullYear(),0,1);}
+  else if(r==='lastmonth'){const fm=new Date(now.getFullYear(),now.getMonth()-1,1);const tm=new Date(now.getFullYear(),now.getMonth(),0);from=fm;to=tm;}
+  if(from<span.min)from=span.min;
+  document.getElementById('from').value=fmtD(from);
+  document.getElementById('to').value=fmtD(to);
+  renderDash();
+}
+function filtered(){
+  const f=new Date(document.getElementById('from').value),t=new Date(document.getElementById('to').value);
+  t.setHours(23,59,59);
+  return DATA.filter(r=>r.ship>=f&&r.ship<=t);
+}
+function avg(arr,sel){let s=0,n=0;for(const x of arr){const v=sel(x);if(v!=null&&!isNaN(v)){s+=v;n++;}}return n?s/n:null;}
+
+function renderDash(){
+  const rows=filtered();
+  const dash=document.getElementById('dash');
+  if(!rows.length){dash.innerHTML='<p class="hint">No shipments in this window.</p>';return;}
+  const tot=rows.length;
+  const spend=rows.reduce((a,r)=>a+r.cost,0);
+  const dlv=rows.filter(r=>r.delivered);
+  const onCal=avg(dlv,r=>r.cal),onBiz=avg(dlv,r=>r.biz);
+  const noScan=rows.filter(r=>!r.delivered).length;
+
+  let html=`<div class="kpis">
+    <div class="kpi"><div class="v">${intf(tot)}</div><div class="l">Shipments</div></div>
+    <div class="kpi"><div class="v">${money0(spend)}</div><div class="l">Total spend</div><div class="s">${money(spend/tot)} avg</div></div>
+    <div class="kpi"><div class="v">${fix2(onBiz)}</div><div class="l">Avg business days</div><div class="s">${fix2(onCal)} calendar</div></div>
+    <div class="kpi"><div class="v">${intf(noScan)}</div><div class="l">No delivery scan</div><div class="s">${(noScan/tot*100).toFixed(1)}% of volume</div></div>
+  </div>`;
+
+  // carrier
+  html+=carrierTable(rows);
+  // weight + zone breakdown with carrier selector
+  const present=['USPS','FedEx','UPS','Other'].filter(c=>rows.some(r=>r.carrier===c));
+  if(!(bdCarrier==='ALL'||present.includes(bdCarrier)))bdCarrier='ALL';
+  html+=`<div style="display:flex;align-items:center;gap:8px;margin:28px 0 6px;flex-wrap:wrap">
+    <span style="font-family:'Space Grotesk';font-weight:600;font-size:14px">Weight &amp; zone breakdown</span>
+    <span style="font-size:12px;color:var(--muted);margin-left:2px">carrier:</span>`
+    +['ALL',...present].map(c=>`<button class="preset ${bdCarrier===c?'on':''}" onclick="setBdCarrier('${c}')">${c==='ALL'?'All':c}</button>`).join('')
+    +`</div>`;
+  const bdLabel=bdCarrier==='ALL'?'All carriers':bdCarrier;
+  const bdRows=bdCarrier==='ALL'?rows:rows.filter(r=>r.carrier===bdCarrier);
+  html+=bandTable(bdRows,bdLabel);
+  html+=zoneTable(bdRows,bdLabel);
+  dash.innerHTML=html;
+
+  const f=document.getElementById('from').value,t=document.getElementById('to').value;
+  document.getElementById('printhead').innerHTML=`<div class="pt">Shipping KPI Report</div><div class="pd">Window ${f} to ${t} · generated ${new Date().toISOString().slice(0,10)}</div>`;
+  lastDash={tot,spend,onCal,onBiz,noScan,from:f,to:t,rows};
+}
+let lastDash=null;
+let bdCarrier='ALL';
+function setBdCarrier(c){bdCarrier=c;renderDash();}
+
+function carrierTable(rows){
+  const cats=['USPS','FedEx','UPS','Other'];const tot=rows.length;
+  let body='';
+  for(const c of cats){
+    const g=rows.filter(r=>r.carrier===c);if(!g.length)continue;
+    const dl=g.filter(r=>r.delivered);
+    const spend=g.reduce((a,r)=>a+r.cost,0);
+    const pct=g.length/tot*100;
+    body+=`<tr>
+      <td>${c}</td>
+      <td>${intf(g.length)}</td>
+      <td class="bar-cell"><div class="bar" style="width:${pct}%"></div><span>${pct.toFixed(1)}%</span></td>
+      <td>${money(avg(g,r=>r.cost))}</td>
+      <td>${fix2(avg(dl,r=>r.cal))}</td>
+      <td>${fix2(avg(dl,r=>r.biz))}</td>
+      <td>${money0(spend)}</td></tr>`;
+  }
+  const dlAll=rows.filter(r=>r.delivered);
+  body+=`<tr class="total"><td>Total</td><td>${intf(tot)}</td><td>100%</td><td></td>
+    <td>${fix2(avg(dlAll,r=>r.cal))}</td><td>${fix2(avg(dlAll,r=>r.biz))}</td>
+    <td>${money0(rows.reduce((a,r)=>a+r.cost,0))}</td></tr>`;
+  return `<div class="tbl-title">By carrier</div>
+    <table><thead><tr><th>Carrier</th><th>Shipments</th><th>% volume</th><th>Avg cost</th><th>Cal days</th><th>Biz days</th><th>Spend</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+function bandTable(rows,label){
+  label=label||'All carriers';
+  let body='';
+  for(const b of BANDS){
+    const g=rows.filter(r=>r.band===b.k);if(!g.length)continue;
+    const dl=g.filter(r=>r.delivered);
+    body+=`<tr><td>${b.k}</td><td>${intf(g.length)}</td><td>${money(avg(g,r=>r.cost))}</td><td>${fix2(avg(dl,r=>r.biz))}</td><td>${money0(g.reduce((a,r)=>a+r.cost,0))}</td></tr>`;
+  }
+  body+=`<tr class="total"><td>${label} total</td><td>${intf(rows.length)}</td><td></td><td></td><td>${money0(rows.reduce((a,r)=>a+r.cost,0))}</td></tr>`;
+  return `<div class="tbl-title">${label} by weight band <span>1 lb is the economy break</span></div>
+    <table><thead><tr><th>Weight band</th><th>Shipments</th><th>Avg cost</th><th>Biz days</th><th>Spend</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+function zoneTable(rows,label){
+  label=label||'All carriers';
+  let body='';
+  for(const z of ZONES){
+    const g=rows.filter(r=>r.zone===z);if(!g.length)continue;
+    const dl=g.filter(r=>r.delivered);
+    body+=`<tr><td>Zone ${z}</td><td>${intf(g.length)}</td><td>${money(avg(g,r=>r.cost))}</td><td>${fix2(avg(dl,r=>r.cal))}</td><td>${fix2(avg(dl,r=>r.biz))}</td><td>${money0(g.reduce((a,r)=>a+r.cost,0))}</td></tr>`;
+  }
+  const matched=rows.filter(r=>r.zone!=null);
+  body+=`<tr class="total"><td>${label} total</td><td>${intf(matched.length)}</td><td></td><td></td><td></td><td>${money0(matched.reduce((a,r)=>a+r.cost,0))}</td></tr>`;
+  return `<div class="tbl-title">${label} by zone <span>distance band from your origin · cost &amp; speed lever</span></div>
+    <table><thead><tr><th>Zone</th><th>Shipments</th><th>Avg cost</th><th>Cal days</th><th>Biz days</th><th>Spend</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+
+/* ---------- qualify ---------- */
+function setPool(p){POOL=p;document.getElementById('poolUSPS').classList.toggle('on',p==='USPS');document.getElementById('poolAll').classList.toggle('on',p==='ALL');}
+function buildGrid(){
+  const t=document.getElementById('rategrid');
+  let head='<thead><tr><th>Weight \\ Zone</th>'+ZONES.map(z=>`<th>Z${z}</th>`).join('')+'</tr></thead>';
+  let body='<tbody>';
+  BANDS.forEach((b,bi)=>{
+    body+=`<tr><th>${b.k}</th>`+ZONES.map(z=>`<td><input class="rate" inputmode="decimal" data-b="${bi}" data-z="${z}" placeholder="—"></td>`).join('')+'</tr>';
+  });
+  body+='</tbody>';
+  t.innerHTML=head+body;
+}
+function clearGrid(){document.querySelectorAll('#rategrid .rate').forEach(i=>i.value='');document.getElementById('qresult').style.display='none';}
+function readGrid(){
+  const g={};
+  document.querySelectorAll('#rategrid .rate').forEach(i=>{
+    const v=parseFloat(i.value);
+    if(!isNaN(v))g[i.dataset.b+'|'+i.dataset.z]=v;
+  });
+  return g;
+}
+
+let lastQ=null;
+function runQualify(){
+  if(!DATA.length)return;
+  const grid=readGrid();
+  if(!Object.keys(grid).length){alert('Enter at least one rate to compare.');return;}
+  const rows=filtered().filter(r=>r.zone!=null&&r.band!=null&&(POOL==='ALL'?true:r.carrier==='USPS'));
+  const span=dateSpan(DATA);
+  const spanDays=Math.max(1,(span.max-span.min)/864e5);
+
+  const cells={}; // bi|z -> {n,cur,newRate,save,total}
+  let totalSave=0,switchShip=0,switchSpendNow=0;
+  BANDS.forEach((b,bi)=>ZONES.forEach(z=>{
+    const key=bi+'|'+z;
+    const pool=rows.filter(r=>r.band===b.k&&r.zone===z);
+    const rate=grid[key];
+    if(!pool.length){cells[key]={n:0,rate};return;}
+    const cur=pool.reduce((a,r)=>a+r.cost,0)/pool.length;
+    if(rate==null){cells[key]={n:pool.length,cur,rate:null};return;}
+    const savePer=cur-rate, total=savePer*pool.length;
+    cells[key]={n:pool.length,cur,rate,savePer,total};
+    if(savePer>0.25){totalSave+=total;switchShip+=pool.length;switchSpendNow+=cur*pool.length;}
+  }));
+
+  lastQ={cells,rows,grid,name:document.getElementById('qname').value||'New carrier',totalSave,switchShip,spanDays,span};
+  renderMatrix(lastQ);
+  document.getElementById('aiOut').classList.remove('show');
+}
+
+function classify(c){
+  if(c.rate==null||!c.n)return c.rate!=null||c.n?'none':'none';
+  if(c.savePer>0.25)return'switch';
+  if(c.savePer>=-0.25)return'marg';
+  return'keep';
+}
+function renderMatrix(q){
+  const annual=q.totalSave/(q.spanDays/365);
+  const hl=document.getElementById('headline');
+  const pos=q.totalSave>0;
+  hl.innerHTML=`<div><div class="big ${pos?'':'neg'}">${pos?money0(q.totalSave):'$0'}</div></div>
+    <div class="txt">Moving the <b>green</b> lanes to <b>${escapeHtml(q.name)}</b> would have saved <b>${money0(q.totalSave)}</b> across <b>${intf(q.switchShip)}</b> shipments over this window`
+    +(q.spanDays>40?` — about <b>${money0(annual)}/yr</b> at this volume`:'')
+    +`. Everywhere else, USPS already wins; leave it alone.</div>`;
+
+  const m=document.getElementById('matrix');
+  let head='<thead><tr><th>Weight \\ Zone</th>'+ZONES.map(z=>`<th>Z${z}</th>`).join('')+'</tr></thead>';
+  let body='<tbody>';
+  BANDS.forEach((b,bi)=>{
+    body+=`<tr><th>${b.k}</th>`;
+    ZONES.forEach(z=>{
+      const c=q.cells[bi+'|'+z],cls=classify(c);
+      let inner='';
+      if(cls==='none'){inner=`<div class="cell none">·</div>`;}
+      else{
+        const tag=cls==='switch'?'SWITCH':cls==='marg'?'≈':'KEEP';
+        const dollars=cls==='switch'?money0(c.total):cls==='keep'?'+'+money(-c.savePer):money(Math.abs(c.savePer));
+        inner=`<div class="cell ${cls}" title="${intf(c.n)} pkgs · now ${money(c.cur)} · quoted ${money(c.rate)} · ${c.savePer>=0?'save':'lose'} ${money(Math.abs(c.savePer))}/pkg">
+          <div class="d">${tag}</div><div class="sub">${dollars}</div></div>`;
+      }
+      body+=`<td>${inner}</td>`;
+    });
+    body+='</tr>';
+  });
+  body+='</tbody>';
+  m.innerHTML=head+body;
+  document.getElementById('qresult').style.display='block';
+  document.getElementById('qresult').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function escapeHtml(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+/* ---------- AI ---------- */
+async function runAI(){
+  if(!lastQ){return;}
+  const btn=document.getElementById('aiBtn'),out=document.getElementById('aiOut');
+  btn.disabled=true;btn.innerHTML='<span class="spin"></span>Thinking';
+  out.classList.add('show');out.textContent='';
+
+  // compact summary
+  const sw=[],keep=[];
+  BANDS.forEach((b,bi)=>ZONES.forEach(z=>{
+    const c=lastQ.cells[bi+'|'+z];if(!c||c.rate==null||!c.n)return;
+    const o={band:b.k,zone:z,pkgs:c.n,now:+c.cur.toFixed(2),quoted:+c.rate.toFixed(2),savePerPkg:+c.savePer.toFixed(2),totalSave:Math.round(c.total)};
+    if(c.savePer>0.25)sw.push(o);else keep.push(o);
+  }));
+  const summary={carrier:lastQ.name,window:`${lastQ.span.from} to ${lastQ.span.to}`,baselinePool:POOL==='ALL'?'all current shipments':'current USPS shipments',
+    totalAnnualSavingEstimate:Math.round(lastQ.totalSave/(lastQ.spanDays/365)),
+    switchLanes:sw.sort((a,b)=>b.totalSave-a.totalSave),keepLanes:keep.length};
+  const prompt=`You are advising a B2B e-commerce operator on whether to qualify a new parcel carrier. Their shipping data was analyzed lane by lane (weight band x distance zone). Here is the result as JSON:\n\n${JSON.stringify(summary,null,1)}\n\nGive a tight, operator-level recommendation in plain prose (no headers, no bullet lists, no em dashes). Cover: which specific lanes to move and why, where USPS stays, the realistic annual dollar impact, and one risk or caveat to check before committing (transit-time impact, surcharges, or minimums). Keep it under 180 words.`;
+
+  try{
+    const key=document.getElementById('apikey').value.trim();
+    const headers={'Content-Type':'application/json'};
+    if(key){headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';headers['anthropic-dangerous-direct-browser-access']='true';}
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',headers,
+      body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:1000,messages:[{role:'user',content:prompt}]})
+    });
+    if(!res.ok){throw new Error('HTTP '+res.status+(res.status===401?' — API key needed for self-hosted use':''));}
+    const data=await res.json();
+    out.textContent=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n').trim()||'No text returned.';
+  }catch(err){
+    out.textContent='Could not reach the model: '+err.message+'\n\nThe deterministic matrix above already gives you the full answer; the AI read is just a narration of it.';
+  }finally{
+    btn.disabled=false;btn.textContent='Get recommendation';
+  }
+}
+
+async function runDashboardAI(){
+  if(!lastDash){alert('Load your data first.');return;}
+  const btn=document.getElementById('aiBtn2'),out=document.getElementById('aiOut2');
+  btn.disabled=true;btn.innerHTML='<span class="spin"></span>Reading';
+  out.classList.add('show');out.textContent='';
+
+  const d=lastDash,rows=d.rows;
+  const carriers={};
+  for(const c of ['USPS','FedEx','UPS','Other']){
+    const g=rows.filter(r=>r.carrier===c);if(!g.length)continue;
+    carriers[c]={shipments:g.length,avgCost:+(g.reduce((a,r)=>a+r.cost,0)/g.length).toFixed(2),spend:Math.round(g.reduce((a,r)=>a+r.cost,0))};
+  }
+  const scope=bdCarrier==='ALL'?rows:rows.filter(r=>r.carrier===bdCarrier);
+  const scopeLabel=bdCarrier==='ALL'?'all carriers':bdCarrier;
+  const byZone={};
+  for(const z of ZONES){const g=scope.filter(r=>r.zone===z);if(!g.length)continue;
+    const dl=g.filter(r=>r.delivered);
+    byZone['zone'+z]={shipments:g.length,avgCost:+(g.reduce((a,r)=>a+r.cost,0)/g.length).toFixed(2),avgBizDays:+(avg(dl,r=>r.biz)||0).toFixed(2)};}
+  const byBand={};
+  for(const b of BANDS){const g=scope.filter(r=>r.band===b.k);if(!g.length)continue;
+    byBand[b.k]={shipments:g.length,avgCost:+(g.reduce((a,r)=>a+r.cost,0)/g.length).toFixed(2)};}
+
+  const summary={window:`${d.from} to ${d.to}`,totalShipments:d.tot,totalSpend:Math.round(d.spend),
+    avgCostPerShipment:+(d.spend/d.tot).toFixed(2),avgBusinessDays:+(d.onBiz||0).toFixed(2),avgCalendarDays:+(d.onCal||0).toFixed(2),
+    noDeliveryScan:d.noScan,noScanPct:+(d.noScan/d.tot*100).toFixed(1),
+    carrierMix:carriers,breakdownScope:scopeLabel,byZone,byWeightBand:byBand};
+  const prompt=`You are an operations advisor reading a B2B e-commerce shipper's outbound KPI dashboard. Here is the data for the window they are viewing, as JSON:\n\n${JSON.stringify(summary,null,1)}\n\nGive them a tight, operator-level read in plain prose (no headers, no bullet lists, no em dashes). Tell them what stands out, where the cost and the operational risk are concentrated, and the two or three things worth focusing on first. Be specific with the numbers. If the no-scan rate or any carrier or zone looks like a problem, say so plainly. Keep it under 200 words.`;
+
+  try{
+    const key=document.getElementById('apikey2').value.trim();
+    const headers={'Content-Type':'application/json'};
+    if(key){headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';headers['anthropic-dangerous-direct-browser-access']='true';}
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',headers,
+      body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:1200,messages:[{role:'user',content:prompt}]})
+    });
+    if(!res.ok){throw new Error('HTTP '+res.status+(res.status===401?' — API key needed for self-hosted use':''));}
+    const data=await res.json();
+    out.textContent=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n').trim()||'No text returned.';
+  }catch(err){
+    out.textContent='Could not reach the model: '+err.message+'\n\nCheck your API key, or run it inside Claude where no key is needed.';
+  }finally{
+    btn.disabled=false;btn.textContent='Read my dashboard';
+  }
+}
+</script>
+</body>
+</html>
