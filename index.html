@@ -1,13 +1,34 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Shipping Decision Console</title>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shipping Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.47.0/iconfont/tabler-icons.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+html, body { margin:0; padding:0; background:#F4F6F8; }
+.master-tabs{display:flex;gap:8px;padding:14px 20px;background:#15212B;flex-wrap:wrap}
+.master-tab{font-family:'IBM Plex Sans',sans-serif;font-size:13px;font-weight:500;color:#C7D0D8;background:transparent;border:1px solid #35424C;border-radius:20px;padding:8px 16px;cursor:pointer}
+.master-tab.active{background:#2C7BE5;border-color:#2C7BE5;color:#fff}
+.master-tab:hover:not(.active){background:#22303A}
+.masterpane{min-height:100px}
+#masterpane-ai{padding:2rem 1rem;max-width:900px;margin:0 auto;font-family:'IBM Plex Sans',sans-serif}
+.ai-combined-box{border:1px solid #D5DDE2;border-radius:12px;padding:1.25rem;margin-bottom:1rem;background:#fff}
+.ai-combined-box h3{font-size:15px;font-weight:600;margin:0 0 8px;color:#15212B}
+.ai-combined-box p{font-size:13px;color:#5E7080;margin:0 0 10px}
+.ai-status-line{font-size:12px;padding:6px 10px;border-radius:6px;margin-bottom:8px;display:inline-block}
+.ai-status-ok{background:#E1F1E8;color:#1B7F4B}
+.ai-status-missing{background:#F8EDD8;color:#B5710A}
+#combinedAiOut{white-space:pre-wrap;font-size:14px;line-height:1.7;margin-top:12px;padding:14px;background:#F7F9FA;border-radius:8px;display:none}
+#combinedAiOut.show{display:block}
+</style>
 <style>
 :root{
   --ground:#EBEEF1; --surface:#FFFFFF; --ink:#15212B; --muted:#5E7080;
@@ -20,7 +41,7 @@
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
-body{background:var(--ground);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;line-height:1.5;padding:0 0 80px}
+#masterpane-console{background:var(--ground);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;line-height:1.5;padding:24px 0 80px}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 .num,.mono{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}
 h1,h2,.disp{font-family:'Space Grotesk',sans-serif;letter-spacing:-.01em}
@@ -158,8 +179,58 @@ table.matrix tbody th{background:var(--ground);text-align:left;padding:7px 9px;w
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
+<style>
+  :root {
+    --bg: #ffffff; --surface-1: #f5f5f4; --surface-2: #ffffff;
+    --border: #e5e5e4; --border-strong: #d4d4d3; --border-accent: #185fa5;
+    --text-primary: #1a1a19; --text-secondary: #5f5e5a; --text-muted: #888780;
+    --text-accent: #0c447c; --bg-accent: #e6f1fb; --radius: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a19; --surface-1: #2c2c2a; --surface-2: #242422;
+      --border: #444441; --border-strong: #5f5e5a;
+      --text-primary: #f1efe8; --text-secondary: #b4b2a9; --text-muted: #888780;
+      --text-accent: #85b7eb; --bg-accent: #042c53;
+    }
+  }
+  * { box-sizing: border-box; }
+  #masterpane-analyzer { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text-primary); margin: 0; padding: 2rem 1rem; line-height: 1.6; }
+  #wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 500; margin: 0 0 1.5rem; }
+  input, button, select {
+    font-family: inherit; font-size: 14px; border: 0.5px solid var(--border-strong);
+    border-radius: var(--radius); background: var(--bg); color: var(--text-primary);
+    padding: 6px 10px; height: 32px;
+  }
+  button { cursor: pointer; background: transparent; }
+  button:hover { background: var(--surface-1); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 10px; background: var(--surface-1); border-bottom: 0.5px solid var(--border-strong); color: var(--text-secondary); font-weight: 500; white-space: nowrap; }
+  td { padding: 7px 10px; border-bottom: 0.5px solid var(--border); white-space: nowrap; }
+  .tab-btn.active { border-color: var(--border-accent); color: var(--text-accent); background: var(--bg-accent); }
+</style>
 </head>
 <body>
+<div class="master-tabs">
+  <button class="master-tab active" data-tab="console">Shipping decision console</button>
+  <button class="master-tab" data-tab="analyzer">Shipping analyzer</button>
+  <button class="master-tab" data-tab="ai">Combined AI read</button>
+</div>
+<div id="masterpane-ai" class="masterpane" style="display:none">
+  <div class="ai-combined-box">
+    <h3>Combined AI read</h3>
+    <p>Reads whatever is currently loaded in both the decision console (carrier/lane data) and the shipping analyzer (item/channel data), and gives one holistic recommendation \u2014 which carrier fits which items, where the two datasets agree or disagree, and what to check next.</p>
+    <div id="consoleStatusLine" class="ai-status-line ai-status-missing">Decision console: no data loaded yet</div><br/>
+    <div id="analyzerStatusLine" class="ai-status-line ai-status-missing">Shipping analyzer: no data loaded yet</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;">
+      <input type="password" id="combinedApiKey" placeholder="Anthropic API key (optional \u2014 not needed inside Claude)" style="min-width:280px;flex:1;height:36px;border:1px solid #D5DDE2;border-radius:8px;padding:0 10px;font-family:inherit;font-size:13px;" />
+      <button id="combinedAiBtn" style="height:36px;border-radius:8px;border:1px solid #2C7BE5;background:#2C7BE5;color:#fff;padding:0 16px;font-size:13px;cursor:pointer;">Get combined read</button>
+    </div>
+    <div id="combinedAiOut"></div>
+  </div>
+</div>
+<div id="masterpane-console" class="masterpane">
 <header>
   <div class="wrap mast">
     <div>
@@ -298,6 +369,153 @@ table.matrix tbody th{background:var(--ground);text-align:left;padding:7px 9px;w
   <div class="foot">Built for Modonix · all calculation is local to your browser</div>
 </div>
 
+</div>
+<div id="masterpane-analyzer" class="masterpane" style="display:none">
+<div id="wrap">
+  <h1>Shipping analyzer</h1>
+  <div id="uploadZone" style="border:0.5px dashed var(--border-strong); border-radius:12px; padding:2rem; text-align:center; background:var(--surface-1);">
+    <i class="ti ti-upload" style="font-size:28px; color:var(--text-accent);"></i>
+    <p style="margin:0.75rem 0 0.5rem; font-weight:500;">Upload your shipping export</p>
+    <p style="margin:0 0 0.5rem; font-size:13px; color:var(--text-secondary);">CSV or Excel (.xlsx/.xls) both work. Minimum columns needed: OrderID, StoreName, SKU, ItemQuantity, ShipMethod, TotalWeight, ShipmentCost, ShippingCollected, ShipStateProvCode, OrderDate</p>
+    <p style="margin:0 0 1rem; font-size:12px; color:var(--text-muted);">PDF isn't supported here — tables inside PDFs aren't reliably machine-readable in a browser tool. Export to Excel or CSV first, or paste a PDF into a chat with me for a one-off read.</p>
+    <button id="showFormat" style="font-size:12px; padding:6px 12px; margin-bottom:1rem;"><i class="ti ti-info-circle" style="font-size:14px; vertical-align:-2px; margin-right:4px;"></i>What file format do I need?</button>
+    <div id="formatBox" style="display:none; text-align:left; font-size:12px; background:var(--surface-2); border:0.5px solid var(--border); border-radius:var(--radius); padding:12px; margin-bottom:1rem;">
+      <div style="margin-bottom:6px; color:var(--text-secondary);">Required column headers (extra columns are ignored):</div>
+      <code style="display:block; font-size:11px; word-break:break-all; margin-bottom:8px; background:var(--surface-1); padding:6px 8px; border-radius:4px;">OrderID, StoreName, SKU, ItemQuantity, ShipMethod, TotalWeight, ShipmentCost, ShippingCollected, ShipStateProvCode, OrderDate</code>
+      <div style="color:var(--text-secondary); margin-bottom:8px;">StoreName is whatever you call each sales channel — no fixed list, it reads whatever's in the file. Shipping profit is computed as ShippingCollected minus ShipmentCost if not already provided.</div>
+      <button id="downloadTemplate"><i class="ti ti-download" style="font-size:14px; vertical-align:-2px;"></i> Download blank template</button>
+    </div>
+    <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" style="max-width:280px; margin:0 auto;" />
+    <p id="statusAnalyzer" style="font-size:13px; color:var(--text-muted); margin-top:0.75rem;"></p>
+  </div>
+  <div id="results" style="display:none; margin-top:1.5rem;"></div>
+</div>
+</div>
+<script>
+document.querySelectorAll('.master-tab').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    document.querySelectorAll('.master-tab').forEach(function(b){ b.classList.remove('active'); });
+    btn.classList.add('active');
+    var t = btn.getAttribute('data-tab');
+    document.getElementById('masterpane-console').style.display = t === 'console' ? 'block' : 'none';
+    document.getElementById('masterpane-analyzer').style.display = t === 'analyzer' ? 'block' : 'none';
+    document.getElementById('masterpane-ai').style.display = t === 'ai' ? 'block' : 'none';
+    if(t === 'ai') refreshCombinedStatus();
+  });
+});
+
+function refreshCombinedStatus(){
+  var cLine = document.getElementById('consoleStatusLine');
+  var aLine = document.getElementById('analyzerStatusLine');
+  if(typeof lastDash !== 'undefined' && lastDash){
+    cLine.textContent = 'Decision console: ' + lastDash.tot.toLocaleString() + ' shipments loaded (' + lastDash.from + ' to ' + lastDash.to + ')';
+    cLine.className = 'ai-status-line ai-status-ok';
+  } else {
+    cLine.textContent = 'Decision console: no data loaded yet';
+    cLine.className = 'ai-status-line ai-status-missing';
+  }
+  if(typeof ROWS !== 'undefined' && ROWS.length){
+    aLine.textContent = 'Shipping analyzer: ' + ROWS.length.toLocaleString() + ' rows loaded, ' + CHANNELS.length + ' channel(s)';
+    aLine.className = 'ai-status-line ai-status-ok';
+  } else {
+    aLine.textContent = 'Shipping analyzer: no data loaded yet';
+    aLine.className = 'ai-status-line ai-status-missing';
+  }
+}
+
+function getConsoleStateBreakdown(){
+  if(typeof lastDash === 'undefined' || !lastDash) return null;
+  var rows = lastDash.rows;
+  var byState = {};
+  rows.forEach(function(r){
+    var st = r.destState || 'Unknown';
+    if(!byState[st]) byState[st] = { shipments: 0, totalCost: 0, carriers: {} };
+    byState[st].shipments++;
+    byState[st].totalCost += r.cost;
+    byState[st].carriers[r.carrier] = (byState[st].carriers[r.carrier]||0) + 1;
+  });
+  var out = {};
+  Object.keys(byState).forEach(function(st){
+    var d = byState[st];
+    var dominantCarrier = Object.keys(d.carriers).sort(function(a,b){ return d.carriers[b]-d.carriers[a]; })[0];
+    out[st] = { shipments: d.shipments, avgCost: +(d.totalCost/d.shipments).toFixed(2), dominantCarrier: dominantCarrier };
+  });
+  return out;
+}
+
+function getAnalyzerStateItemBreakdown(){
+  if(typeof ROWS === 'undefined' || !ROWS.length) return null;
+  var rows = activeRows();
+  var byState = {};
+  rows.forEach(function(r){
+    var st = r.state || 'Unknown';
+    if(!byState[st]) byState[st] = {};
+    if(!byState[st][r.sku]) byState[st][r.sku] = new Set();
+    byState[st][r.sku].add(r.orderId);
+  });
+  var out = {};
+  Object.keys(byState).forEach(function(st){
+    var items = Object.keys(byState[st]).map(function(sku){
+      return { sku: sku, orders: byState[st][sku].size };
+    }).sort(function(a,b){ return b.orders-a.orders; }).slice(0,5);
+    out[st] = items;
+  });
+  return out;
+}
+
+function buildJoinedByState(){
+  var consoleByState = getConsoleStateBreakdown();
+  var analyzerByState = getAnalyzerStateItemBreakdown();
+  if(!consoleByState && !analyzerByState) return null;
+  var states = new Set();
+  if(consoleByState) Object.keys(consoleByState).forEach(function(s){ states.add(s); });
+  if(analyzerByState) Object.keys(analyzerByState).forEach(function(s){ states.add(s); });
+  var joined = {};
+  states.forEach(function(st){
+    joined[st] = {
+      shipping: consoleByState && consoleByState[st] ? consoleByState[st] : null,
+      topItems: analyzerByState && analyzerByState[st] ? analyzerByState[st] : null
+    };
+  });
+  return joined;
+}
+
+async function runCombinedAI(){
+  var btn = document.getElementById('combinedAiBtn'), out = document.getElementById('combinedAiOut');
+  var joined = buildJoinedByState();
+  if(!joined){
+    alert('Load data into at least one of the two tabs first.');
+    return;
+  }
+  btn.disabled = true; btn.textContent = 'Thinking...';
+  out.classList.add('show'); out.textContent = '';
+  var sortedStates = Object.keys(joined).sort(function(a,b){
+    var av = (joined[a].shipping ? joined[a].shipping.shipments : 0) + (joined[a].topItems ? joined[a].topItems.reduce(function(s,i){return s+i.orders;},0) : 0);
+    var bv = (joined[b].shipping ? joined[b].shipping.shipments : 0) + (joined[b].topItems ? joined[b].topItems.reduce(function(s,i){return s+i.orders;},0) : 0);
+    return bv - av;
+  }).slice(0, 20);
+  var trimmed = {};
+  sortedStates.forEach(function(s){ trimmed[s] = joined[s]; });
+  var prompt = 'You are advising a B2B e-commerce operator. Below is shipment and item data joined by destination state \u2014 for each state, "shipping" is what it actually costs to ship there and which carrier is used most (from carrier-rate console data), and "topItems" is which specific SKUs sell into that state and how many orders (from item/channel sales data). Either field can be null for a given state if that dataset has no data for it \u2014 do not invent numbers for a null field.\n\n' + JSON.stringify(trimmed, null, 1) + '\n\nGive a tight, operator-level recommendation in plain prose (no headers, no bullet lists, no em dashes). Be specific and name states and SKUs directly: which top items are concentrated in which destination states, whether the shipping cost or carrier mix in those specific states is a problem worth fixing, and where a carrier switch or rate renegotiation would matter most because of the item volume actually going there. If a state has items but no shipping data (or vice versa), say so and note what\'s missing. Keep it under 220 words.';
+  try{
+    var key = document.getElementById('combinedApiKey').value.trim();
+    var headers = {'Content-Type':'application/json'};
+    if(key){ headers['x-api-key']=key; headers['anthropic-version']='2023-06-01'; headers['anthropic-dangerous-direct-browser-access']='true'; }
+    var res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers: headers,
+      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 1200, messages: [{role:'user', content: prompt}] })
+    });
+    if(!res.ok) throw new Error('HTTP ' + res.status + (res.status===401 ? ' \u2014 API key needed for self-hosted use' : ''));
+    var data = await res.json();
+    out.textContent = (data.content||[]).filter(function(b){return b.type==='text';}).map(function(b){return b.text;}).join('\n').trim() || 'No text returned.';
+  } catch(err){
+    out.textContent = 'Could not reach the model: ' + err.message + '\n\nBoth panels above already show the raw numbers; the AI read is just a narration of them.';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Get combined read';
+  }
+}
+document.getElementById('combinedAiBtn').addEventListener('click', runCombinedAI);
+</script>
 <script>
 /* ---------- embedded ZIP3 centroids ---------- */
 const ZIP3={"005":[40.922,-72.637],"010":[42.27,-72.59],"011":[42.13,-72.574],"012":[42.335,-73.225],"013":[42.588,-72.606],"014":[42.498,-71.71],"015":[42.252,-71.898],"016":[42.297,-71.852],"017":[42.405,-71.475],"018":[42.552,-71.27],"019":[42.615,-70.896],"020":[42.116,-71.025],"021":[42.336,-71.06],"022":[42.35,-71.022],"023":[42.004,-70.851],"024":[42.366,-71.245],"025":[41.595,-70.517],"026":[41.787,-70.133],"027":[41.753,-71.072],"028":[41.662,-71.533],"029":[41.823,-71.434],"030":[42.907,-71.493],"031":[42.965,-71.527],"032":[43.533,-71.641],"033":[43.247,-71.565],"034":[42.908,-72.188],"035":[44.522,-71.482],"036":[43.167,-72.302],"037":[43.694,-72.121],"038":[43.359,-71.073],"039":[43.229,-70.707],"040":[43.839,-70.539],"041":[43.936,-70.347],"042":[44.329,-70.375],"043":[44.313,-69.758],"044":[45.158,-68.755],"045":[43.942,-69.569],"046":[44.681,-68.041],"047":[46.577,-68.479],"048":[44.133,-69.105],"049":[44.775,-69.629],"050":[43.833,-72.408],"051":[43.265,-72.645],"052":[43.039,-73.146],"053":[42.952,-72.756],"054":[44.596,-73.029],"055":[42.647,-71.184],"056":[44.315,-72.603],"057":[43.626,-73.026],"058":[44.67,-72.126],"059":[44.751,-71.702],"060":[41.853,-72.793],"061":[41.781,-72.705],"062":[41.832,-72.085],"063":[41.5,-72.041],"064":[41.415,-72.814],"065":[41.352,-72.925],"066":[41.233,-73.238],"067":[41.601,-73.136],"068":[41.215,-73.413],"069":[41.184,-73.457],"070":[40.759,-74.229],"071":[40.768,-74.217],"072":[40.666,-74.235],"073":[40.728,-74.067],"074":[41.042,-74.294],"075":[40.958,-74.224],"076":[40.936,-74.023],"077":[40.322,-74.127],"078":[40.94,-74.758],"079":[40.746,-74.529],"080":[39.816,-74.976],"081":[39.885,-75.04],"082":[39.264,-74.71],"083":[39.43,-75.028],"084":[39.448,-74.617],"085":[40.282,-74.653],"086":[40.238,-74.705],"087":[39.966,-74.174],"088":[40.536,-74.62],"089":[40.452,-74.431],"100":[40.769,-73.977],"101":[40.769,-73.977],"102":[40.763,-73.986],"103":[40.584,-74.148],"104":[40.847,-73.876],"105":[41.187,-73.769],"106":[41.076,-73.754],"107":[40.968,-73.838],"108":[40.948,-73.794],"109":[41.274,-74.182],"110":[40.744,-73.628],"111":[40.732,-73.909],"112":[40.653,-73.952],"113":[40.736,-73.838],"114":[40.685,-73.808],"115":[40.704,-73.625],"116":[40.604,-73.837],"117":[40.812,-73.142],"118":[40.772,-73.505],"119":[40.922,-72.637],"120":[42.676,-73.948],"121":[42.69,-73.928],"122":[42.632,-73.927],"123":[42.821,-73.976],"124":[42.072,-74.217],"125":[41.767,-73.867],"126":[41.727,-73.811],"127":[41.69,-74.758],"128":[43.52,-73.715],"129":[44.547,-73.941],"130":[42.99,-76.184],"131":[43.055,-76.251],"132":[43.043,-76.164],"133":[43.164,-75.232],"134":[43.115,-75.278],"135":[43.132,-75.305],"136":[44.266,-75.535],"137":[42.26,-75.524],"138":[42.325,-75.542],"139":[42.132,-75.882],"140":[42.805,-78.622],"141":[42.824,-78.716],"142":[42.86,-78.843],"143":[43.144,-78.97],"144":[42.978,-77.622],"145":[42.951,-77.489],"146":[43.217,-77.645],"147":[42.215,-78.882],"148":[42.313,-77.109],"149":[42.109,-76.796],"150":[40.427,-80.083],"151":[40.418,-80.034],"152":[40.423,-80.03],"153":[40.034,-80.137],"154":[39.967,-79.728],"155":[39.98,-78.891],"156":[40.354,-79.519],"157":[40.755,-78.999],"158":[41.258,-78.693],"159":[40.362,-78.841],"160":[40.943,-79.865],"161":[41.147,-80.333],"162":[40.994,-79.416],"163":[41.557,-79.552],"164":[41.91,-80.055],"165":[42.149,-80.073],"166":[40.496,-78.343],"167":[41.81,-78.515],"168":[40.945,-78.036],"169":[41.82,-77.245],"170":[40.395,-77.035],"171":[40.283,-76.858],"172":[40.012,-77.781],"173":[39.907,-76.866],"174":[39.965,-76.65],"175":[40.054,-76.244],"176":[40.044,-76.323],"177":[41.295,-77.089],"178":[40.898,-76.784],"179":[40.708,-76.284],"180":[40.636,-75.454],"181":[40.619,-75.523],"182":[40.936,-75.941],"183":[41.099,-75.242],"184":[41.537,-75.4],"185":[41.405,-75.664],"186":[41.29,-76.031],"187":[41.256,-75.887],"188":[41.815,-76.101],"189":[40.331,-75.15],"190":[40.018,-75.225],"191":[39.997,-75.137],"192":[40.002,-75.118],"193":[39.948,-75.718],"194":[40.164,-75.459],"195":[40.415,-75.89],"196":[40.354,-75.943],"197":[39.61,-75.627],"198":[39.642,-75.591],"199":[38.866,-75.429],"200":[38.9,-77.018],"201":[38.925,-77.588],"202":[38.894,-77.018],"203":[38.887,-77.014],"204":[38.895,-77.021],"205":[38.91,-77.007],"206":[38.4,-76.725],"207":[38.897,-76.825],"208":[39.124,-77.175],"209":[39.073,-77.094],"210":[39.355,-76.587],"211":[39.373,-76.649],"212":[39.307,-76.61],"214":[38.995,-76.549],"215":[39.584,-78.951],"216":[38.86,-76.029],"217":[39.496,-77.493],"218":[38.27,-75.617],"219":[39.542,-75.955],"220":[38.83,-77.294],"221":[38.806,-77.287],"222":[38.875,-77.1],"223":[38.798,-77.102],"224":[38.127,-77.087],"225":[38.032,-76.983],"226":[39.04,-78.225],"227":[38.48,-78.067],"228":[38.558,-78.815],"229":[38.045,-78.578],"230":[37.576,-77.112],"231":[37.541,-77.04],"232":[37.536,-77.487],"233":[37.367,-75.952],"234":[37.232,-76.011],"235":[36.907,-76.25],"236":[37.105,-76.434],"237":[36.844,-76.351],"238":[36.965,-77.437],"239":[37.025,-78.423],"240":[37.199,-80.052],"241":[37.085,-80.136],"242":[36.862,-82.457],"243":[36.837,-81.14],"244":[38.074,-79.362],"245":[37.142,-79.139],"246":[37.205,-81.804],"247":[37.433,-81.219],"248":[37.456,-81.614],"249":[37.866,-80.432],"250":[38.204,-81.481],"251":[38.22,-81.486],"252":[38.639,-81.555],"253":[38.322,-81.579],"254":[39.393,-78.053],"255":[38.288,-82.166],"256":[37.791,-82.053],"257":[38.406,-82.3],"258":[37.795,-81.234],"259":[37.796,-81.035],"260":[40.188,-80.618],"261":[39.238,-81.278],"262":[38.769,-80.039],"263":[39.2,-80.533],"264":[39.258,-80.426],"265":[39.553,-80.094],"266":[38.509,-80.806],"267":[39.329,-78.976],"268":[38.98,-78.975],"270":[36.241,-80.394],"271":[36.045,-80.234],"272":[35.89,-79.685],"273":[35.95,-79.648],"274":[36.083,-79.934],"275":[35.885,-78.566],"276":[35.808,-78.631],"277":[36.022,-78.879],"278":[35.913,-77.443],"279":[36.124,-76.208],"280":[35.365,-81.024],"281":[35.299,-80.773],"282":[35.242,-80.816],"283":[34.992,-78.993],"284":[34.308,-78.186],"285":[35.021,-77.123],"286":[36.064,-81.371],"287":[35.436,-82.694],"288":[35.603,-82.555],"289":[35.094,-83.916],"290":[33.966,-80.819],"291":[33.899,-80.893],"292":[34.015,-80.988],"293":[34.866,-81.908],"294":[32.966,-80.09],"295":[34.063,-79.408],"296":[34.69,-82.567],"297":[34.872,-80.953],"298":[33.517,-81.734],"299":[32.532,-80.899],"300":[33.869,-84.183],"301":[34.021,-84.865],"302":[33.329,-84.475],"303":[33.824,-84.406],"304":[32.413,-82.118],"305":[34.519,-83.725],"306":[33.89,-83.271],"307":[34.742,-85.079],"308":[33.338,-82.346],"309":[33.411,-82.082],"310":[32.587,-83.447],"311":[33.823,-84.392],"312":[32.816,-83.673],"313":[31.908,-81.411],"314":[32.008,-81.096],"315":[31.343,-82.137],"316":[30.98,-83.191],"317":[31.425,-84.126],"318":[32.534,-84.709],"319":[32.489,-84.922],"320":[30.163,-82.138],"321":[29.278,-81.45],"322":[30.303,-81.648],"323":[30.329,-84.269],"324":[30.496,-85.569],"325":[30.598,-87.058],"326":[29.61,-82.47],"327":[28.757,-81.279],"328":[28.513,-81.291],"329":[28.046,-80.622],"330":[25.778,-80.462],"331":[25.706,-80.325],"332":[25.558,-80.458],"333":[26.13,-80.286],"334":[26.591,-80.304],"335":[28.099,-82.304],"336":[27.932,-82.46],"337":[27.871,-82.731],"338":[27.888,-81.66],"339":[26.703,-81.913],"341":[26.17,-81.601],"342":[27.314,-82.411],"344":[29.02,-82.292],"346":[28.299,-82.584],"347":[28.487,-81.577],"349":[27.306,-80.412],"350":[33.568,-86.72],"351":[33.496,-86.635],"352":[33.522,-86.877],"354":[33.14,-87.719],"355":[33.966,-87.638],"356":[34.693,-87.313],"357":[34.743,-86.351],"358":[34.724,-86.566],"359":[34.293,-85.949],"360":[32.155,-86.153],"361":[32.292,-86.236],"362":[33.593,-85.701],"363":[31.275,-85.552],"364":[31.431,-87.084],"365":[30.906,-87.934],"366":[30.67,-88.158],"367":[32.3,-87.381],"368":[32.558,-85.328],"369":[32.137,-88.213],"370":[36.12,-86.856],"371":[36.053,-86.732],"372":[36.167,-86.795],"373":[35.276,-85.344],"374":[35.079,-85.258],"375":[35.155,-90.015],"376":[36.375,-82.346],"377":[36.157,-83.878],"378":[36.092,-83.783],"379":[35.97,-83.964],"380":[35.492,-89.493],"381":[35.164,-89.955],"382":[35.798,-89.106],"383":[35.61,-88.565],"384":[35.298,-87.296],"385":[36.181,-85.414],"386":[34.579,-89.821],"387":[33.539,-90.806],"388":[34.298,-88.664],"389":[33.782,-89.937],"390":[32.446,-90.163],"391":[32.37,-90.244],"392":[32.31,-90.274],"393":[32.375,-88.82],"394":[31.339,-89.313],"395":[30.463,-89.014],"396":[31.351,-90.533],"397":[33.547,-88.826],"398":[31.307,-84.64],"399":[33.891,-84.075],"400":[38.123,-85.332],"401":[37.857,-86.146],"402":[38.2,-85.684],"403":[38.061,-84.176],"404":[37.517,-84.397],"405":[38.028,-84.482],"406":[38.233,-84.874],"407":[36.988,-84.081],"408":[36.898,-83.292],"409":[36.928,-83.724],"410":[38.773,-84.396],"411":[38.389,-82.989],"412":[37.863,-82.74],"413":[37.568,-83.506],"414":[37.821,-83.128],"415":[37.459,-82.368],"416":[37.501,-82.738],"417":[37.245,-83.222],"418":[37.222,-82.857],"420":[36.913,-88.575],"421":[36.88,-86.058],"422":[36.993,-86.927],"423":[37.498,-87.026],"424":[37.508,-87.676],"425":[37.138,-84.699],"426":[36.809,-84.741],"427":[37.308,-85.728],"430":[40.156,-82.909],"431":[39.708,-82.883],"432":[39.976,-82.981],"433":[40.536,-83.337],"434":[41.456,-83.304],"435":[41.458,-84.145],"436":[41.672,-83.518],"437":[39.849,-81.685],"438":[40.27,-81.845],"439":[40.227,-80.866],"440":[41.558,-81.374],"441":[41.524,-81.658],"442":[41.114,-81.583],"443":[41.085,-81.528],"444":[41.103,-80.755],"445":[41.07,-80.695],"446":[40.665,-81.472],"447":[40.816,-81.381],"448":[41.031,-82.766],"449":[40.766,-82.524],"450":[39.397,-84.497],"451":[39.109,-83.914],"452":[39.166,-84.495],"453":[39.996,-84.273],"454":[39.746,-84.215],"455":[39.925,-83.825],"456":[38.938,-82.814],"457":[39.344,-81.765],"458":[40.823,-84.188],"459":[39.167,-84.538],"460":[40.156,-86.043],"461":[39.654,-86.164],"462":[39.797,-86.14],"463":[41.429,-87.15],"464":[41.56,-87.341],"465":[41.446,-86.055],"466":[41.657,-86.276],"467":[41.174,-85.201],"468":[41.087,-85.095],"469":[40.727,-86.093],"470":[39.153,-85.074],"471":[38.375,-85.969],"472":[39.057,-85.738],"473":[40.053,-85.213],"474":[39.05,-86.65],"475":[38.41,-87.008],"476":[38.152,-87.456],"477":[37.997,-87.568],"478":[39.463,-87.323],"479":[40.401,-87.05],"480":[42.676,-82.932],"481":[42.22,-83.498],"482":[42.266,-83.165],"483":[42.638,-83.318],"484":[43.243,-83.296],"485":[43.01,-83.703],"486":[43.816,-84.278],"487":[43.899,-83.582],"488":[43.022,-84.681],"489":[42.677,-84.521],"490":[42.219,-85.58],"491":[41.898,-86.478],"492":[42.037,-84.33],"493":[43.216,-85.537],"494":[43.244,-86.129],"495":[42.982,-85.604],"496":[44.551,-85.627],"497":[45.6,-84.551],"498":[46.07,-87.204],"499":[46.734,-88.829],"500":[41.701,-93.78],"501":[41.598,-93.448],"502":[41.674,-93.562],"503":[41.649,-93.599],"504":[43.169,-93.344],"505":[42.746,-94.447],"506":[42.632,-92.457],"507":[42.47,-92.297],"508":[40.964,-94.555],"509":[41.65,-93.587],"510":[42.601,-95.937],"511":[42.477,-96.354],"512":[43.253,-96.029],"513":[43.265,-95.165],"514":[42.096,-95.063],"515":[41.453,-95.555],"516":[40.722,-95.323],"520":[42.488,-90.967],"521":[43.152,-91.729],"522":[41.893,-91.732],"523":[41.905,-91.715],"524":[42.055,-91.648],"525":[40.969,-92.432],"526":[40.869,-91.463],"527":[41.666,-90.757],"528":[41.564,-90.596],"530":[43.449,-88.223],"531":[42.74,-88.216],"532":[43.042,-87.907],"534":[42.732,-87.774],"535":[42.946,-89.612],"537":[43.071,-89.406],"538":[42.838,-90.779],"539":[43.612,-89.493],"540":[45.065,-92.485],"541":[44.863,-88.245],"542":[44.55,-87.553],"543":[44.486,-87.997],"544":[44.87,-89.794],"545":[45.916,-89.883],"546":[43.851,-90.897],"547":[44.834,-91.606],"548":[46.03,-91.649],"549":[44.216,-88.824],"550":[45.057,-93.017],"551":[44.967,-93.103],"553":[44.984,-93.871],"554":[44.989,-93.356],"555":[44.976,-93.698],"556":[47.511,-91.033],"557":[47.176,-92.783],"558":[47.023,-92.191],"559":[43.898,-92.295],"560":[43.989,-93.96],"561":[43.911,-95.676],"562":[45.034,-95.646],"563":[45.742,-94.657],"564":[46.571,-94.496],"565":[46.847,-96.116],"566":[47.866,-94.539],"567":[48.391,-96.357],"569":[39.229,-79.1],"570":[43.467,-97.01],"571":[43.618,-96.76],"572":[45.01,-97.122],"573":[43.801,-98.393],"574":[45.357,-98.727],"575":[43.744,-100.388],"576":[45.474,-101.362],"577":[44.118,-103.12],"580":[46.664,-97.293],"581":[46.908,-97.111],"582":[48.205,-97.648],"583":[48.341,-99.236],"584":[46.927,-99.014],"585":[46.81,-100.891],"586":[46.792,-102.909],"587":[48.332,-101.572],"588":[48.232,-103.431],"590":[45.857,-108.63],"591":[45.918,-108.306],"592":[48.305,-105.301],"593":[46.284,-105.498],"594":[47.749,-111.204],"595":[48.418,-109.445],"596":[46.639,-111.949],"597":[45.663,-112.131],"598":[47.032,-114.255],"599":[48.285,-114.48],"600":[42.198,-87.977],"601":[41.941,-88.2],"602":[42.01,-87.693],"603":[41.835,-87.729],"604":[41.618,-87.897],"605":[41.747,-88.277],"606":[41.836,-87.697],"607":[41.917,-87.748],"608":[41.812,-87.687],"609":[40.84,-87.933],"610":[42.197,-89.516],"611":[42.303,-89.102],"612":[41.493,-90.36],"613":[41.331,-89.226],"614":[40.853,-90.408],"615":[40.673,-89.711],"616":[40.727,-89.634],"617":[40.503,-88.927],"618":[40.103,-88.12],"619":[39.682,-88.218],"620":[39.045,-90.009],"622":[38.441,-89.785],"623":[40.042,-91.03],"624":[39.044,-88.206],"625":[39.711,-89.212],"626":[39.819,-89.986],"627":[39.763,-89.611],"628":[38.316,-88.662],"629":[37.546,-88.993],"630":[38.443,-90.661],"631":[38.642,-90.291],"633":[38.949,-91.012],"634":[39.97,-91.8],"635":[40.193,-92.627],"636":[37.643,-90.65],"637":[37.318,-89.773],"638":[36.506,-89.783],"639":[36.877,-90.523],"640":[39.086,-94.222],"641":[39.097,-94.503],"644":[40.11,-94.7],"645":[39.737,-94.827],"646":[39.853,-93.546],"647":[38.074,-94.203],"648":[36.978,-94.335],"649":[39.035,-94.357],"650":[38.462,-92.268],"651":[38.529,-92.246],"652":[39.176,-92.363],"653":[38.758,-93.261],"654":[37.664,-91.836],"655":[37.624,-91.876],"656":[37.068,-93.124],"657":[37.057,-93.004],"658":[37.209,-93.309],"660":[38.917,-95.103],"661":[39.101,-94.711],"662":[38.942,-94.754],"664":[39.386,-96.068],"665":[39.341,-96.125],"666":[39.041,-95.747],"667":[37.602,-95.11],"668":[38.353,-96.389],"669":[39.77,-97.676],"670":[37.561,-97.595],"671":[37.558,-97.685],"672":[37.68,-97.365],"673":[37.18,-95.788],"674":[38.931,-97.739],"675":[38.236,-98.817],"676":[39.327,-99.383],"677":[39.339,-101.076],"678":[37.798,-100.647],"679":[37.13,-101.371],"680":[41.462,-96.426],"681":[41.259,-96.086],"683":[40.473,-96.832],"684":[40.547,-96.623],"685":[40.831,-96.69],"686":[41.479,-97.51],"687":[42.406,-97.77],"688":[41.161,-98.959],"689":[40.349,-98.808],"690":[40.35,-100.885],"691":[41.288,-101.611],"692":[42.568,-100.761],"693":[42.169,-103.096],"700":[29.817,-90.139],"701":[29.995,-89.956],"703":[29.668,-90.778],"704":[30.573,-90.197],"705":[30.231,-92.124],"706":[30.4,-93.185],"707":[30.509,-91.199],"708":[30.476,-91.101],"710":[32.463,-93.473],"711":[32.559,-93.743],"712":[32.552,-92.011],"713":[31.301,-92.026],"714":[31.532,-92.851],"716":[33.69,-91.728],"717":[33.504,-92.823],"718":[33.689,-93.802],"719":[34.38,-93.523],"720":[34.958,-91.98],"721":[34.903,-92.093],"722":[34.761,-92.346],"723":[35.122,-90.532],"724":[36.039,-90.746],"725":[36.0,-91.79],"726":[36.151,-92.844],"727":[36.164,-94.166],"728":[35.283,-93.36],"729":[35.305,-94.202],"730":[35.291,-97.749],"731":[35.507,-97.467],"733":[30.326,-97.771],"734":[33.857,-97.181],"735":[34.524,-98.709],"736":[35.494,-99.281],"737":[36.378,-98.102],"738":[36.496,-99.539],"739":[36.767,-101.47],"740":[36.268,-96.188],"741":[36.133,-95.969],"743":[36.55,-94.977],"744":[35.628,-95.421],"745":[34.684,-95.679],"746":[36.704,-97.155],"747":[33.995,-95.571],"748":[35.178,-96.689],"749":[35.19,-94.72],"750":[33.025,-96.744],"751":[32.567,-96.461],"752":[32.786,-96.764],"753":[32.768,-96.778],"754":[33.348,-95.814],"755":[33.278,-94.387],"756":[32.459,-94.645],"757":[32.25,-95.329],"758":[31.496,-95.666],"759":[31.31,-94.375],"760":[32.683,-97.387],"761":[32.788,-97.298],"762":[33.397,-97.27],"763":[33.817,-98.761],"764":[32.525,-98.459],"765":[31.08,-97.511],"766":[31.735,-97.045],"767":[31.551,-97.181],"768":[31.309,-99.322],"769":[31.407,-100.603],"770":[29.791,-95.397],"772":[29.818,-95.424],"773":[30.296,-95.355],"774":[29.463,-95.91],"775":[29.584,-95.104],"776":[30.125,-94.154],"777":[30.036,-94.159],"778":[30.669,-96.342],"779":[28.895,-96.924],"780":[28.911,-98.877],"781":[29.19,-97.987],"782":[29.41,-98.477],"783":[27.747,-97.859],"784":[27.767,-97.481],"785":[26.288,-98.046],"786":[30.257,-97.892],"787":[30.318,-97.757],"788":[29.277,-100.092],"789":[29.904,-96.819],"790":[35.351,-101.527],"791":[35.306,-101.878],"792":[34.252,-100.601],"793":[33.516,-102.207],"794":[33.58,-101.876],"795":[32.644,-100.209],"796":[32.38,-99.806],"797":[31.702,-102.478],"798":[30.784,-104.685],"799":[31.732,-106.338],"800":[39.793,-104.877],"801":[39.545,-104.723],"802":[39.742,-104.832],"803":[40.078,-105.356],"804":[39.814,-105.924],"805":[40.421,-105.204],"806":[40.307,-104.579],"807":[40.463,-103.103],"808":[39.077,-103.879],"809":[38.836,-104.683],"810":[37.894,-103.885],"811":[37.441,-106.213],"812":[38.516,-106.155],"813":[37.444,-108.427],"814":[38.473,-108.015],"815":[39.058,-108.63],"816":[39.702,-107.384],"820":[41.362,-105.037],"821":[44.796,-110.614],"822":[42.355,-104.566],"823":[41.628,-107.125],"824":[44.399,-108.388],"825":[43.164,-108.869],"826":[42.982,-106.549],"827":[44.344,-104.893],"828":[44.706,-106.812],"829":[41.757,-109.78],"830":[43.619,-110.702],"831":[42.544,-110.705],"832":[42.899,-112.362],"833":[42.812,-114.265],"834":[44.001,-112.08],"835":[46.162,-116.243],"836":[43.889,-116.299],"837":[43.505,-116.232],"838":[47.711,-116.529],"840":[40.626,-111.398],"841":[40.703,-111.888],"842":[41.25,-111.982],"843":[41.7,-112.077],"844":[41.238,-111.965],"845":[38.761,-110.33],"846":[39.546,-111.9],"847":[37.813,-112.623],"850":[33.31,-112.151],"851":[33.062,-111.522],"852":[33.275,-111.794],"853":[33.29,-112.756],"855":[33.31,-110.301],"856":[31.84,-110.464],"857":[32.154,-111.202],"859":[34.516,-109.939],"860":[35.671,-111.317],"863":[34.692,-112.23],"864":[35.217,-114.092],"865":[35.271,-109.537],"870":[35.235,-106.829],"871":[35.076,-106.626],"872":[35.044,-106.673],"873":[35.487,-108.366],"874":[36.724,-108.138],"875":[36.109,-105.877],"877":[35.994,-104.827],"878":[33.982,-107.756],"879":[32.917,-107.152],"880":[32.427,-107.513],"881":[34.197,-103.508],"882":[32.733,-103.921],"883":[33.317,-105.705],"884":[35.675,-103.809],"885":[31.695,-106.3],"889":[36.125,-114.896],"890":[36.504,-115.326],"891":[36.065,-115.123],"893":[39.357,-115.194],"894":[39.715,-119.104],"895":[39.856,-119.704],"897":[39.182,-119.768],"898":[40.946,-115.625],"900":[33.812,-118.29],"901":[33.83,-118.289],"902":[33.828,-118.271],"903":[33.787,-118.299],"904":[33.787,-118.299],"905":[33.796,-118.299],"906":[33.795,-118.065],"907":[33.789,-118.145],"908":[33.789,-118.209],"910":[33.787,-118.299],"911":[33.798,-118.294],"912":[33.787,-118.299],"913":[33.839,-118.376],"914":[33.787,-118.299],"915":[33.787,-118.299],"916":[33.787,-118.299],"917":[34.039,-117.622],"918":[33.787,-118.299],"919":[32.9,-116.905],"920":[33.007,-116.934],"921":[32.89,-116.993],"922":[33.628,-115.941],"923":[34.67,-116.299],"924":[34.635,-116.206],"925":[33.725,-116.189],"926":[33.62,-117.749],"927":[33.655,-117.786],"928":[33.659,-117.545],"930":[34.189,-119.136],"931":[34.355,-119.825],"932":[35.891,-119.075],"933":[35.317,-118.924],"934":[35.218,-120.519],"935":[35.219,-118.144],"936":[36.843,-119.728],"937":[36.746,-119.611],"938":[36.746,-119.64],"939":[36.448,-121.487],"940":[37.39,-122.189],"941":[37.776,-122.605],"942":[38.377,-121.446],"943":[37.256,-121.875],"944":[37.465,-122.323],"945":[37.93,-122.052],"946":[37.753,-122.123],"947":[37.858,-122.245],"948":[37.861,-122.135],"949":[38.12,-122.716],"950":[37.079,-121.778],"951":[37.223,-121.731],"952":[38.069,-120.984],"953":[37.637,-120.689],"954":[38.852,-123.06],"955":[40.74,-123.879],"956":[38.634,-121.276],"957":[38.819,-121.033],"958":[38.51,-121.442],"959":[39.49,-121.519],"960":[40.871,-122.268],"961":[39.892,-120.326],"967":[20.857,-157.235],"968":[24.494,-166.923],"970":[45.453,-122.277],"971":[45.53,-123.499],"972":[45.531,-122.567],"973":[44.756,-123.146],"974":[43.552,-123.441],"975":[42.385,-123.09],"976":[42.536,-121.223],"977":[43.805,-120.517],"978":[45.169,-118.607],"979":[43.832,-117.632],"980":[47.551,-122.018],"981":[47.473,-121.912],"982":[48.342,-122.253],"983":[47.452,-122.691],"984":[47.158,-122.334],"985":[46.929,-123.213],"986":[45.932,-122.494],"988":[47.877,-119.902],"989":[46.668,-120.571],"990":[47.624,-117.451],"991":[47.8,-117.982],"992":[47.664,-117.421],"993":[46.382,-118.943],"994":[46.222,-117.174],"995":[60.34,-154.702],"996":[60.269,-157.188],"997":[65.326,-153.159],"998":[58.082,-134.611],"999":[55.489,-132.103]};
@@ -322,6 +540,24 @@ let POOL='USPS';    // qualify baseline
 
 /* ---------- helpers ---------- */
 function zip3(v){ if(v==null)return null; let s=String(v).split('-')[0].split('.')[0].replace(/\D/g,''); if(!s)return null; s=s.padStart(5,'0'); return s.slice(0,3); }
+function zip3ToState(z3){
+  if(z3==null)return null;
+  const n=parseInt(z3,10); if(isNaN(n))return null;
+  const R=[[0,9,'PR'],[10,27,'MA'],[28,29,'RI'],[30,38,'NH'],[39,49,'ME'],[50,59,'VT'],[60,69,'CT'],
+  [70,89,'NJ'],[100,149,'NY'],[150,196,'PA'],[197,199,'DE'],[200,205,'DC'],[206,219,'MD'],
+  [220,246,'VA'],[247,268,'WV'],[270,289,'NC'],[290,299,'SC'],[300,319,'GA'],[398,399,'GA'],
+  [320,339,'FL'],[341,342,'FL'],[344,344,'FL'],[346,347,'FL'],[349,349,'FL'],
+  [350,352,'AL'],[354,369,'AL'],[370,385,'TN'],[386,397,'MS'],[400,427,'KY'],[430,458,'OH'],
+  [460,479,'IN'],[480,499,'MI'],[500,528,'IA'],[530,549,'WI'],[550,567,'MN'],[570,577,'SD'],
+  [580,588,'ND'],[590,599,'MT'],[600,629,'IL'],[630,658,'MO'],[660,679,'KS'],[680,693,'NE'],
+  [700,714,'LA'],[716,729,'AR'],[730,731,'OK'],[734,741,'OK'],[743,749,'OK'],
+  [750,799,'TX'],[733,733,'TX'],[885,885,'TX'],[800,816,'CO'],[820,831,'WY'],[832,838,'ID'],
+  [840,847,'UT'],[850,853,'AZ'],[855,857,'AZ'],[859,860,'AZ'],[863,865,'AZ'],[870,884,'NM'],
+  [889,891,'NV'],[893,893,'NV'],[895,895,'NV'],[897,898,'NV'],[900,908,'CA'],[910,928,'CA'],
+  [930,961,'CA'],[967,968,'HI'],[970,979,'OR'],[980,994,'WA'],[995,999,'AK']];
+  for(const[lo,hi,st]of R){ if(n>=lo&&n<=hi)return st; }
+  return null;
+}
 function hav(a,b){const R=3958.8,r=Math.PI/180;const dLa=(b[0]-a[0])*r,dLo=(b[1]-a[1])*r;const x=Math.sin(dLa/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
 function zoneOf(o3,d3){const o=ZIP3[o3],d=ZIP3[d3];if(!o||!d)return null;const mi=hav(o,d);if(mi<=50)return 1;if(mi<=150)return 2;if(mi<=300)return 3;if(mi<=600)return 4;if(mi<=1000)return 5;if(mi<=1400)return 6;if(mi<=1800)return 7;return 8;}
 function bandOf(w){if(w==null||isNaN(w))return null;for(const b of BANDS){if(w>b.lo&&w<=b.hi)return b.k;}return w<=0?BANDS[0].k:null;}
@@ -543,7 +779,7 @@ function ingest(rows){
     out.push({
       ship,del:delivered?del:null,delivered:!!delivered,
       carrier:normCarrier(r[idx.carrier]),weight:isNaN(w)?null:w,cost,
-      zone,band:bandOf(w),
+      zone,band:bandOf(w),destState:zip3ToState(dest3),
       cal:delivered?calDays(ship,del):null,
       biz:delivered?bizDays(ship,del):null
     });
@@ -863,6 +1099,445 @@ async function runDashboardAI(){
   }finally{
     btn.disabled=false;btn.textContent='Read my dashboard';
   }
+}
+</script>
+<script>
+let ROWS = [];
+let WEEKS = 1;
+let CHANNELS = [];
+let SELECTED_CHANNELS = [];
+
+function parseMoney(v){
+  if(v===undefined||v===null) return 0;
+  let s = String(v).replace(/\$/g,'').replace(/,/g,'').trim();
+  let neg = false;
+  if(s.startsWith('(') && s.endsWith(')')){ neg = true; s = s.slice(1,-1); }
+  let n = parseFloat(s);
+  if(isNaN(n)) return 0;
+  return neg ? -n : n;
+}
+
+document.getElementById('showFormat').addEventListener('click', function(){
+  const box = document.getElementById('formatBox');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+});
+document.getElementById('downloadTemplate').addEventListener('click', function(){
+  const headers = ['OrderID','StoreName','SKU','ItemQuantity','ShipMethod','TotalWeight','ShipmentCost','ShippingCollected','ShipStateProvCode','OrderDate'];
+  const example = ['411037006','Amazon','ABC-123','1','USPS','0.76','7.12','8.48','TN','3/2/2026 0:17'];
+  const csv = headers.join(',') + '\n' + example.join(',') + '\n';
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'shipping_template.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('fileInput').addEventListener('change', function(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  document.getElementById('statusAnalyzer').textContent = 'Parsing ' + file.name + '...';
+  const ext = file.name.split('.').pop().toLowerCase();
+  if(ext === 'csv'){
+    Papa.parse(file, {
+      header: true, skipEmptyLines: true,
+      complete: function(res){ processData(res.data); },
+      error: function(err){ document.getElementById('statusAnalyzer').textContent = 'Error: ' + err.message; }
+    });
+  } else if(ext === 'xlsx' || ext === 'xls'){
+    const reader = new FileReader();
+    reader.onload = function(evt){
+      try {
+        const wb = XLSX.read(evt.target.result, {type:'array', cellDates:true});
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet, {defval:''});
+        processData(json);
+      } catch(err){
+        document.getElementById('statusAnalyzer').textContent = 'Error reading Excel file: ' + err.message;
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  } else {
+    document.getElementById('statusAnalyzer').textContent = 'Unsupported file type. Use CSV or Excel.';
+  }
+});
+
+function processData(data){
+  ROWS = data.map(function(r, idx){
+    return {
+      orderId: r.OrderID, store: r.StoreName, sku: r.SKU,
+      qty: parseFloat(r.ItemQuantity)||0, shipMethod: r.ShipMethod,
+      weight: parseFloat(r.TotalWeight)||0,
+      cost: parseMoney(r.ShipmentCost),
+      collected: parseMoney(r.ShippingCollected),
+      profit: (r.ShipProfit !== undefined && r.ShipProfit !== '') ? parseMoney(r.ShipProfit) : (parseMoney(r.ShippingCollected) - parseMoney(r.ShipmentCost)),
+      state: r.ShipStateProvCode, orderDate: new Date(r.OrderDate), _idx: idx
+    };
+  }).filter(function(r){ return r.sku && r.orderId; });
+
+  CHANNELS = Array.from(new Set(ROWS.map(function(r){ return r.store; }))).filter(Boolean).sort();
+  SELECTED_CHANNELS = CHANNELS.slice();
+
+  const dates = ROWS.map(function(r){ return r.orderDate.getTime(); }).filter(function(t){ return !isNaN(t); });
+  const minD = new Date(Math.min.apply(null, dates));
+  const maxD = new Date(Math.max.apply(null, dates));
+  WEEKS = Math.max((maxD-minD)/(1000*60*60*24*7), 0.01);
+
+  document.getElementById('statusAnalyzer').textContent = ROWS.length.toLocaleString() + ' rows loaded, ' + CHANNELS.length + ' channel(s) found: ' + CHANNELS.join(', ');
+  document.getElementById('results').style.display = 'block';
+  renderResults(minD, maxD);
+}
+
+function fmtMoney(n){ return '$' + n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function fmtPct(n){ return (n*100).toFixed(1) + '%'; }
+function activeRows(){ return ROWS.filter(function(r){ return SELECTED_CHANNELS.indexOf(r.store) > -1; }); }
+
+function downloadCSV(headers, rows, filename){
+  let csv = headers.join(',') + '\n';
+  rows.forEach(function(row){
+    csv += row.map(function(v){ return typeof v==='string' && v.indexOf(',')>-1 ? '"'+v+'"' : v; }).join(',') + '\n';
+  });
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function downloadPDF(title, headers, rows, filename){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  doc.setFontSize(14);
+  doc.text(title, 14, 16);
+  doc.setFontSize(9);
+  doc.text(new Date().toLocaleDateString(), 14, 22);
+  doc.autoTable({
+    head: [headers],
+    body: rows,
+    startY: 28,
+    styles: { fontSize: 8 },
+    headStyles: { fillColor: [24, 95, 165] }
+  });
+  doc.save(filename);
+}
+
+let rerenderAll = function(){};
+
+function renderResults(minD, maxD){
+  const el = document.getElementById('results');
+  el.innerHTML = '';
+
+  const channelCard = document.createElement('div');
+  channelCard.style.cssText = 'margin-bottom:1.25rem; background:var(--surface-2); border:0.5px solid var(--border); border-radius:12px; padding:14px 16px;';
+  const label = document.createElement('div');
+  label.style.cssText = 'font-size:13px; font-weight:500; margin-bottom:8px;';
+  label.innerHTML = '<i class="ti ti-adjustments-horizontal" style="font-size:16px; color:var(--text-accent); vertical-align:-3px; margin-right:6px;"></i>Channels — filters every panel below';
+  channelCard.appendChild(label);
+  const chkRow = document.createElement('div');
+  chkRow.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap;';
+  CHANNELS.forEach(function(ch){
+    const pill = document.createElement('label');
+    pill.style.cssText = 'font-size:13px; display:flex; align-items:center; gap:6px; padding:6px 12px; border-radius:20px; cursor:pointer; background:var(--bg-accent);';
+    pill.innerHTML = '<input type="checkbox" class="chChk" value="'+ch+'" checked style="width:auto; height:auto; margin:0;" />'+ch;
+    chkRow.appendChild(pill);
+  });
+  channelCard.appendChild(chkRow);
+  el.appendChild(channelCard);
+  channelCard.addEventListener('change', function(){
+    SELECTED_CHANNELS = Array.from(document.querySelectorAll('.chChk:checked')).map(function(c){ return c.value; });
+    rerenderAll();
+  });
+
+  const metrics = document.createElement('div');
+  metrics.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:1.5rem;';
+  el.appendChild(metrics);
+
+  const tabBar = document.createElement('div');
+  tabBar.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; margin-bottom:1.25rem; border-bottom:0.5px solid var(--border); padding-bottom:12px;';
+  const panels = {};
+  const tabIcons = ['ti-truck','ti-map-pin','ti-package','ti-calendar-stats'];
+  const tabs = ['Carrier efficiency','Top states','Items by state','Weekly frequency'];
+  tabs.forEach(function(name, i){
+    const btn = document.createElement('button');
+    btn.className = 'tab-btn' + (i===0 ? ' active' : '');
+    btn.style.borderRadius = '20px';
+    btn.innerHTML = '<i class="ti '+tabIcons[i]+'" style="font-size:15px; vertical-align:-2px; margin-right:5px;"></i>'+name;
+    btn.addEventListener('click', function(){
+      Object.keys(panels).forEach(function(k){ panels[k].style.display = 'none'; });
+      panels[name].style.display = 'block';
+      Array.from(tabBar.children).forEach(function(b){ b.classList.remove('active'); });
+      btn.classList.add('active');
+    });
+    tabBar.appendChild(btn);
+  });
+  el.appendChild(tabBar);
+
+  const panelWrap = document.createElement('div');
+  el.appendChild(panelWrap);
+  tabs.forEach(function(name, i){
+    const p = document.createElement('div');
+    p.style.cssText = 'background:var(--surface-2); border:0.5px solid var(--border); border-radius:12px; padding:1.25rem;';
+    p.style.display = i===0 ? 'block' : 'none';
+    panelWrap.appendChild(p);
+    panels[name] = p;
+  });
+
+  function refreshMetrics(){
+    const rows = activeRows();
+    metrics.innerHTML = '';
+    [['Shipments selected', rows.length.toLocaleString(), 'ti-package'],
+     ['Date range', minD.toLocaleDateString() + ' \u2013 ' + maxD.toLocaleDateString(), 'ti-calendar'],
+     ['Weeks covered', WEEKS.toFixed(1), 'ti-clock']].forEach(function(m){
+      const c = document.createElement('div');
+      c.style.cssText = 'background:var(--bg-accent); border-radius:12px; padding:1rem;';
+      c.innerHTML = '<div style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-secondary); margin-bottom:6px;"><i class="ti '+m[2]+'" style="font-size:14px;"></i>'+m[0]+'</div><div style="font-size:22px; font-weight:500;">'+m[1]+'</div>';
+      metrics.appendChild(c);
+    });
+  }
+
+  rerenderAll = function(){
+    refreshMetrics();
+    Object.keys(panels).forEach(function(k){ panels[k].innerHTML = ''; });
+    renderCarrierEfficiency(panels['Carrier efficiency']);
+    renderTopStates(panels['Top states']);
+    renderItemsByState(panels['Items by state']);
+    renderWeekly(panels['Weekly frequency']);
+  };
+  rerenderAll();
+}
+
+function sectionLabel(text, icon){
+  const d = document.createElement('div');
+  d.style.cssText = 'font-size:13px; font-weight:500; margin-bottom:10px; color:var(--text-secondary);';
+  d.innerHTML = '<i class="ti '+icon+'" style="font-size:15px; vertical-align:-3px; margin-right:6px;"></i>'+text;
+  return d;
+}
+
+function table(headers, rows){
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'overflow-x:auto; border-radius:8px; border:0.5px solid var(--border);';
+  const t = document.createElement('table');
+  const thead = document.createElement('tr');
+  headers.forEach(function(h){
+    const th = document.createElement('th');
+    th.textContent = h;
+    thead.appendChild(th);
+  });
+  t.appendChild(thead);
+  rows.forEach(function(row, ri){
+    const tr = document.createElement('tr');
+    tr.style.background = ri % 2 === 1 ? 'var(--surface-1)' : 'transparent';
+    row.forEach(function(cell, ci){
+      const td = document.createElement('td');
+      td.textContent = cell;
+      if(ci===0) td.style.fontWeight = '500';
+      tr.appendChild(td);
+    });
+    t.appendChild(tr);
+  });
+  wrap.appendChild(t);
+  return wrap;
+}
+
+function renderCarrierEfficiency(panel){
+  panel.appendChild(sectionLabel('Shipment cost by carrier, under 1lb vs 1lb and over','ti-truck'));
+  const rows0 = activeRows();
+  const under1 = rows0.filter(function(r){ return r.weight < 1; });
+  const over1 = rows0.filter(function(r){ return r.weight >= 1; });
+  const methods = Array.from(new Set(rows0.map(function(r){ return r.shipMethod; }))).filter(Boolean);
+  const headers = ['Ship method','Avg cost (under 1lb)','# shipments (under 1lb)','Avg cost (1lb+)','# shipments (1lb+)'];
+  const rows = methods.map(function(m){
+    const rsU = under1.filter(function(r){ return r.shipMethod===m; });
+    const rsO = over1.filter(function(r){ return r.shipMethod===m; });
+    const avgCostU = rsU.length ? rsU.reduce(function(a,r){return a+r.cost;},0)/rsU.length : 0;
+    const avgCostO = rsO.length ? rsO.reduce(function(a,r){return a+r.cost;},0)/rsO.length : 0;
+    return [m, fmtMoney(avgCostU), rsU.length, fmtMoney(avgCostO), rsO.length];
+  }).sort(function(a,b){ return (b[2]+b[4]) - (a[2]+a[4]); });
+  const btnRow = document.createElement('div');
+  btnRow.style.cssText = 'margin-bottom:0.75rem;';
+  btnRow.innerHTML = '<button id="exportCarrierPdf"><i class="ti ti-file-type-pdf" style="font-size:13px; vertical-align:-2px; margin-right:4px;"></i>Export PDF</button>';
+  panel.appendChild(btnRow);
+  panel.appendChild(table(headers, rows));
+  document.getElementById('exportCarrierPdf').addEventListener('click', function(){
+    downloadPDF('Carrier efficiency', headers, rows, 'carrier_efficiency.pdf');
+  });
+}
+
+function renderTopStates(panel){
+  panel.appendChild(sectionLabel('Shipment volume by state','ti-map-pin'));
+  const ctrl = document.createElement('div');
+  ctrl.style.cssText = 'margin-bottom:0.75rem; display:flex; align-items:center; gap:8px;';
+  ctrl.innerHTML = '<label style="font-size:13px; color:var(--text-secondary);">Show top</label><input type="number" id="stateN" value="10" min="1" max="64" style="width:60px;" />' +
+    '<button id="exportStatesPdf" style="margin-left:auto;"><i class="ti ti-file-type-pdf" style="font-size:13px; vertical-align:-2px; margin-right:4px;"></i>Export PDF</button>';
+  panel.appendChild(ctrl);
+  const tblHolder = document.createElement('div');
+  panel.appendChild(tblHolder);
+
+  let lastRows = [];
+  const headers = ['State','# Shipments','% of total'];
+
+  function render(){
+    const rows0 = activeRows();
+    const n = parseInt(document.getElementById('stateN').value)||10;
+    const counts = {};
+    rows0.forEach(function(r){ counts[r.state] = (counts[r.state]||0)+1; });
+    const sorted = Object.keys(counts).map(function(s){ return [s, counts[s]]; }).sort(function(a,b){ return b[1]-a[1]; }).slice(0,n);
+    const total = rows0.length;
+    lastRows = sorted.map(function(s){ return [s[0], s[1], fmtPct(s[1]/total)]; });
+    tblHolder.innerHTML = '';
+    tblHolder.appendChild(table(headers, lastRows));
+  }
+  document.getElementById('stateN').addEventListener('input', render);
+  document.getElementById('exportStatesPdf').addEventListener('click', function(){
+    downloadPDF('Top states by shipment volume', headers, lastRows, 'top_states.pdf');
+  });
+  render();
+}
+
+function renderItemsByState(panel){
+  panel.appendChild(sectionLabel('Item volume by state, per channel','ti-package'));
+  const rows0base = activeRows();
+  const counts = {};
+  rows0base.forEach(function(r){ counts[r.state] = (counts[r.state]||0)+1; });
+  const states = Array.from(new Set(rows0base.map(function(r){ return r.state; }))).filter(Boolean).sort();
+  const statesByVolume = Object.keys(counts).sort(function(a,b){ return counts[b]-counts[a]; });
+
+  const presetRow = document.createElement('div');
+  presetRow.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap; margin-bottom:0.6rem;';
+  presetRow.innerHTML =
+    '<button id="presetTop5" style="border-radius:20px;">Top 5 states</button>' +
+    '<button id="presetTop10" style="border-radius:20px;">Top 10 states</button>' +
+    '<button id="presetAll" style="border-radius:20px;">Select all</button>' +
+    '<button id="presetClear" style="border-radius:20px;">Clear all</button>';
+  panel.appendChild(presetRow);
+
+  const stateBox = document.createElement('div');
+  stateBox.style.cssText = 'max-height:90px; overflow-y:auto; border:0.5px solid var(--border); border-radius:var(--radius); padding:8px; display:flex; flex-wrap:wrap; gap:4px 10px; margin-bottom:0.75rem;';
+  states.forEach(function(s){
+    const lbl = document.createElement('label');
+    lbl.style.cssText = 'font-size:12px; display:flex; align-items:center; gap:4px;';
+    lbl.innerHTML = '<input type="checkbox" class="stateChk" value="'+s+'" checked style="width:auto; height:auto;" />'+s;
+    stateBox.appendChild(lbl);
+  });
+  panel.appendChild(stateBox);
+
+  const opts = document.createElement('div');
+  opts.style.cssText = 'display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:0.75rem;';
+  opts.innerHTML = '<label style="font-size:13px; display:flex; align-items:center; gap:6px;"><input type="checkbox" id="allChannelsOnly" style="width:auto; height:auto;" />Only items in every selected channel</label>' +
+    '<label style="font-size:13px; color:var(--text-secondary);">Top</label><input type="number" id="itemN" value="50" min="1" max="500" style="width:60px;" />' +
+    '<button id="exportItems"><i class="ti ti-download" style="font-size:13px; vertical-align:-2px; margin-right:4px;"></i>Export CSV</button>';
+  panel.appendChild(opts);
+  const tblHolder = document.createElement('div');
+  panel.appendChild(tblHolder);
+
+  let lastHeaders = [], lastRows = [];
+
+  function setChecked(list){
+    document.querySelectorAll('.stateChk').forEach(function(c){ c.checked = list.indexOf(c.value) > -1; });
+    render();
+  }
+  document.getElementById('presetTop5').addEventListener('click', function(){ setChecked(statesByVolume.slice(0,5)); });
+  document.getElementById('presetTop10').addEventListener('click', function(){ setChecked(statesByVolume.slice(0,10)); });
+  document.getElementById('presetAll').addEventListener('click', function(){ setChecked(states); });
+  document.getElementById('presetClear').addEventListener('click', function(){ setChecked([]); });
+
+  function render(){
+    const activeChannels = SELECTED_CHANNELS;
+    const selectedStates = Array.from(document.querySelectorAll('.stateChk:checked')).map(function(c){ return c.value; });
+    const onlyAll = document.getElementById('allChannelsOnly').checked;
+    const n = parseInt(document.getElementById('itemN').value)||50;
+    const sub = activeRows().filter(function(r){ return selectedStates.indexOf(r.state) > -1; });
+
+    const bySku = {};
+    sub.forEach(function(r){
+      if(!bySku[r.sku]) bySku[r.sku] = {};
+      if(!bySku[r.sku][r.store]) bySku[r.sku][r.store] = {qty:0, orders:new Set()};
+      bySku[r.sku][r.store].qty += r.qty;
+      bySku[r.sku][r.store].orders.add(r.orderId);
+    });
+
+    let items = Object.keys(bySku).map(function(sku){
+      const perStore = activeChannels.map(function(st){
+        const d = bySku[sku][st];
+        return { store: st, qty: d ? d.qty : 0, orders: d ? d.orders.size : 0 };
+      });
+      const totalQty = perStore.reduce(function(a,p){return a+p.qty;},0);
+      const totalOrders = perStore.reduce(function(a,p){return a+p.orders;},0);
+      const channelsPresent = perStore.filter(function(p){ return p.orders>0; }).length;
+      return { sku: sku, perStore: perStore, totalQty: totalQty, totalOrders: totalOrders, channelsPresent: channelsPresent };
+    });
+
+    if(onlyAll) items = items.filter(function(it){ return it.channelsPresent === activeChannels.length; });
+    items.sort(function(a,b){ return b.totalOrders - a.totalOrders; });
+    items = items.slice(0, n);
+
+    const headers = ['SKU'].concat(activeChannels.map(function(s){return s+' qty';})).concat(activeChannels.map(function(s){return s+' orders';})).concat(['Total qty','Total orders','Channels']);
+    const rows = items.map(function(it){
+      return [it.sku].concat(it.perStore.map(function(p){return p.qty;})).concat(it.perStore.map(function(p){return p.orders;})).concat([it.totalQty, it.totalOrders, it.channelsPresent+'/'+activeChannels.length]);
+    });
+    lastHeaders = headers; lastRows = rows;
+    tblHolder.innerHTML = '';
+    const note = document.createElement('p');
+    note.style.cssText = 'font-size:12px; color:var(--text-muted); margin:0 0 8px;';
+    note.textContent = selectedStates.length + ' state(s), ' + activeChannels.length + ' channel(s) selected — showing top ' + items.length + ' items';
+    tblHolder.appendChild(note);
+    tblHolder.appendChild(table(headers, rows));
+  }
+
+  stateBox.addEventListener('change', render);
+  document.getElementById('allChannelsOnly').addEventListener('change', render);
+  document.getElementById('itemN').addEventListener('input', render);
+  document.getElementById('exportItems').addEventListener('click', function(){
+    downloadCSV(lastHeaders, lastRows, 'items_by_state.csv');
+  });
+  render();
+}
+
+function renderWeekly(panel){
+  panel.appendChild(sectionLabel('Items with consistent weekly order volume','ti-calendar-stats'));
+  const ctrl = document.createElement('div');
+  ctrl.style.cssText = 'display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:0.75rem;';
+  ctrl.innerHTML = '<label style="font-size:13px; color:var(--text-secondary);">Min orders per week</label><input type="number" id="minPerWeek" value="1" min="0" step="0.1" style="width:70px;" />' +
+    '<button id="exportWeekly"><i class="ti ti-download" style="font-size:13px; vertical-align:-2px; margin-right:4px;"></i>Export CSV</button>';
+  panel.appendChild(ctrl);
+  const tblHolder = document.createElement('div');
+  panel.appendChild(tblHolder);
+
+  let lastHeaders = [], lastRows = [];
+
+  function render(){
+    const threshold = parseFloat(document.getElementById('minPerWeek').value)||0;
+    const rows0 = activeRows();
+    const bySku = {};
+    rows0.forEach(function(r){
+      if(!bySku[r.sku]) bySku[r.sku] = { orders:new Set(), shipCost:0, shipProfit:0 };
+      bySku[r.sku].orders.add(r.orderId);
+      bySku[r.sku].shipCost += r.cost;
+      bySku[r.sku].shipProfit += r.profit;
+    });
+    let items = Object.keys(bySku).map(function(sku){
+      const d = bySku[sku];
+      const totalOrders = d.orders.size;
+      return { sku: sku, totalOrders: totalOrders, perWeek: totalOrders/WEEKS, shipCost: d.shipCost, shipProfit: d.shipProfit };
+    }).filter(function(it){ return it.perWeek >= threshold; });
+    items.sort(function(a,b){ return b.totalOrders - a.totalOrders; });
+
+    const headers = ['SKU','Total orders','Orders / week','Total shipping cost $','Total shipping profit $'];
+    const rows = items.map(function(it){ return [it.sku, it.totalOrders, it.perWeek.toFixed(2), fmtMoney(it.shipCost), fmtMoney(it.shipProfit)]; });
+    lastHeaders = headers; lastRows = rows;
+    tblHolder.innerHTML = '';
+    const note = document.createElement('p');
+    note.style.cssText = 'font-size:12px; color:var(--text-muted); margin:0 0 8px;';
+    note.textContent = items.length + ' items qualify';
+    tblHolder.appendChild(note);
+    tblHolder.appendChild(table(headers, rows));
+  }
+  document.getElementById('minPerWeek').addEventListener('input', render);
+  document.getElementById('exportWeekly').addEventListener('click', function(){
+    downloadCSV(lastHeaders, lastRows, 'weekly_consistent_items.csv');
+  });
+  render();
 }
 </script>
 </body>
